@@ -1,0 +1,53 @@
+version: '3'
+services:
+  runner:
+    build:
+      context: runner
+    entrypoint: "sleep infinity"
+
+    volumes:
+      - ${PWD}/configs/engine.json:/app/engine/appsettings.json
+      - ${PWD}/configs/runner.json:/app/runner/appsettings.json
+      - ${PWD}/configs/logger.json:/app/logger/appsettings.json
+      - ${PWD}/logs:/app/logger/logs
+
+  runner-build:
+    image: bitnami/dotnet-sdk:6
+    entrypoint: "sleep infinity"
+    profiles: [build]
+    volumes:
+      - ../2022-Arctica:/app
+
+  reference:
+    build:
+      context: reference
+    depends_on:
+      - runner
+    environment:
+      RUNNER_IPV4: 'runner'
+    profiles: [manual]
+
+  baseline:
+    image: kobusvschoor/ec:latest
+    build:
+      context: bot
+    entrypoint: "sleep infinity"
+    depends_on:
+      - runner
+    environment:
+      RUNNER_IPV4: 'runner'
+    profiles: [manual]
+
+  bot:
+    build:
+      context: bot
+    entrypoint: "sleep infinity"
+
+    volumes:
+      - ./bot:/app
+
+    environment:
+      RUNNER_IPV4: 'runner'
+      LOGURU_LEVEL: 'DEBUG'
+      ENABLE_RECONNECT: 'no'
+      PROFILE: 'yes'

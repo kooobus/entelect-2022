@@ -1,0 +1,7 @@
+{
+  "RunnerUrl": "http://localhost",
+  "RunnerPort": "5000",
+  "LogDirectory": "logs",
+  "GameStateLogFileName": "GameStateLog",
+  "GameExceptionLogFileName": "GameExceptionLog"
+}
