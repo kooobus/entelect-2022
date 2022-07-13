@@ -14,7 +14,10 @@ import (
 	"github.com/go-kit/log/level"
 )
 
-var NICKNAME = "BotTheBuildr"
+const DEFAULT_NICKNAME = "BotTheBuildr"
+
+var state_chan = make(chan map[string]interface{})
+var config = Config{}
 
 type receiver struct {
 	signalr.Receiver
@@ -26,6 +29,15 @@ func (c *receiver) Receive(msg string) {
 
 func (c *receiver) Registered(bot_id string) {
 	log.Infof("successfully registered as %s", bot_id)
+}
+
+func (c *receiver) ReceiveConfigValues(raw_config map[string]interface{}) {
+	log.Debug("received bot config")
+	config.parse(raw_config)
+}
+
+func (c *receiver) ReceiveBotState(state map[string]interface{}) {
+	// state_chan <- state
 }
 
 func main() {
@@ -40,7 +52,7 @@ func main() {
 	// get nickname
 	nickname := os.Getenv("NAME")
 	if nickname == "" {
-		nickname = NICKNAME
+		nickname = DEFAULT_NICKNAME
 	}
 
 	log.Infof("using nickname %s", nickname)
@@ -77,7 +89,7 @@ func main() {
 
 	// set up the signalr client
 	sr_logger := kitlog.NewLogfmtLogger(os.Stderr)
-	sr_logger = level.NewFilter(sr_logger, level.AllowWarn())
+	sr_logger = level.NewFilter(sr_logger, level.AllowInfo())
 
 	client, err := signalr.NewClient(
 		ctx,
@@ -104,5 +116,7 @@ func main() {
 	log.Infof("attempting to register using token %s", token)
 	client.Invoke("Register", token, nickname)
 
-	time.Sleep(10 * time.Second)
+	for state := range state_chan {
+		fmt.Println(state)
+	}
 }
