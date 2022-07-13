@@ -1,7 +1,5 @@
 package main
 
-import "fmt"
-
 type Range[T any] struct {
 	min T
 	max T
@@ -15,10 +13,14 @@ type PopulationTier struct {
 }
 
 type Config struct {
-	tiers    []PopulationTier
-	cycle    int
-	maxTicks int
-	surplus  map[ResourceType]float64
+	tiers          []PopulationTier
+	cycle          int
+	maxTicks       int
+	surplus        map[ResourceType]float64
+	consumption    map[ResourceType]float64
+	scoutTime      int
+	campfireWood   int
+	campfireReward int
 }
 
 // parses raw game config into relevant data structures
@@ -70,5 +72,21 @@ func (c *Config) parse(rawConfig map[string]interface{}) {
 		c.surplus[strToRsc[rsc]] = surplus.(float64)
 	}
 
-	fmt.Printf("%+v\n", c)
+	// consumption ratio
+	c.consumption = make(map[ResourceType]float64)
+	for rsc, consumption := range rawConfig["unitConsumptionRatio"].(map[string]interface{}) {
+		c.consumption[strToRsc[rsc]] = consumption.(float64)
+	}
+
+	// scout working time
+	c.scoutTime = int(rawConfig["scoutWorkTime"].(float64))
+
+	// campfire settings
+	campfire := rawConfig["resourceGenerationConfig"].(map[string]interface{})["campfire"]
+
+	c.campfireWood = int(campfire.(map[string]interface{})["resourceConsumption"].(map[string]interface{})["Wood"].([]interface{})[0].(float64))
+	c.campfireReward = int(campfire.(map[string]interface{})["rewardRange"].([]interface{})[0].(float64))
+
+	// TODO buildings
+	// TODO region size
 }
