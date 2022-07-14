@@ -1,11 +1,11 @@
 package main
 
 import (
-	"fmt"
-	mapset "github.com/deckarep/golang-set/v2"
-)
+	"encoding/json"
 
-var _ = fmt.Printf
+	mapset "github.com/deckarep/golang-set/v2"
+	"github.com/tidwall/gjson"
+)
 
 type Position struct {
 	x, y int
@@ -17,9 +17,8 @@ type ScoutTower struct {
 }
 
 type ResourceNode struct {
-	id  string
-	rsc ResourceType
-	pos Position
+	rtype ResourceType
+	pos   Position
 	// number of resources left to retrieve
 	amount int
 	// number of units currently occupying the node
@@ -32,6 +31,31 @@ type ResourceNode struct {
 	regenRate int
 }
 
+// maps strings to resource types
+var strToResource = map[string]ResourceType{
+	"wood":  Wood,
+	"food":  Food,
+	"stone": Stone,
+	"gold":  Gold,
+	"heat":  Heat,
+}
+
+// set of all positions on the map, used to calculate unclaimed positions -
+// updated once map size is received
+var allPositions = mapset.NewSet[Position]()
+
+// action currently queued to be executed by the engine
+type PendingAction struct {
+	// action type
+	atype ActionType
+	// target node id
+	target string
+	// tick the action was received
+	startTick int
+	// number of units allocated to the action
+	units int
+}
+
 type State struct {
 	// global stuff
 
@@ -40,7 +64,15 @@ type State struct {
 	// scout towers
 	scoutTowers []ScoutTower
 	// resource nodes
-	resources []ResourceNode
+	resources map[string]ResourceNode
+	// resource positions for territory calculations
+	rscPositions map[ResourceType]mapset.Set[Position]
+	// available nodes
+	available map[Position]string
+	// already claimed territory (all bots)
+	claimed mapset.Set[Position]
+	// unclaimed positions (entire map)
+	unclaimed mapset.Set[Position]
 
 	// bot attributes
 
@@ -52,22 +84,139 @@ type State struct {
 	population int
 	// units available for performing actions
 	availableUnits int
-	// available nodes
-	available map[Position]string
-	// already claimed territory
-	claimed mapset.Set[Position]
+	// count of each building type
+	bldCount map[BuildingType]int
+	// pending actions
+	pending []PendingAction
+	// claimed territory (this bot)
+	territory mapset.Set[Position]
+	// count of each action type being performed
+	actionCount map[ActionType]int
+	// count of each resource type being retrieved
+	rscActionCount map[ResourceType]int
 }
 
-func (s *State) parse(rawState map[string]interface{}) {
-	s.tick = int(rawState["currentTick"].(float64))
+func parseState(s *State, rawState json.RawMessage) {
+	// parse the raw message as json
+	raw := gjson.ParseBytes(rawState)
+	world := raw.Get("world.map")
 
-	worldMap := rawState["map"].(map[string]interface{})
+	// meta info about the world
+	s.tick = int(raw.Get("world.currentTick").Int())
 
-	// scout tower parsing
-	towers := worldMap["scoutTowers"].(map[string]interface{})
-	s.scoutTowers = make([]ScoutTower, 0, len(towers))
-	// for tower := range towers {
-	// 	pos = tower["position"].(map[string]interface{})
-	// 	s.scoutTowers = append(s.scoutTowers, ScoutTower{
-	// 		id: tower["id"]
+	// scout towers
+	towers := world.Get("scoutTowers").Array()
+	s.scoutTowers = make([]ScoutTower, len(towers))
+
+	for i, tower := range towers {
+		s.scoutTowers[i] = ScoutTower{
+			id: tower.Get("id").String(),
+			pos: Position{
+				x: int(tower.Get("position.x").Int()),
+				y: int(tower.Get("position.y").Int()),
+			},
+		}
+	}
+
+	// resource nodes
+	// TODO verify
+	s.resources = make(map[string]ResourceNode)
+	s.rscPositions = make(map[ResourceType]mapset.Set[Position])
+
+	for _, rsc := range []ResourceType{Wood} {
+		s.rscPositions[rsc] = mapset.NewSet[Position]()
+	}
+
+	for _, rsc := range world.Get("nodes").Array() {
+		rtype := ResourceType(rsc.Get("type").Int())
+		pos := Position{
+			x: int(rsc.Get("position.x").Int()),
+			y: int(rsc.Get("position.y").Int()),
+		}
+
+		s.resources[rsc.Get("id").String()] = ResourceNode{
+			rtype:        rtype,
+			pos:          pos,
+			amount:       int(rsc.Get("amount").Int()),
+			currentUnits: int(rsc.Get("currentUnits").Int()),
+			reward:       int(rsc.Get("reward").Int()),
+			workTime:     int(rsc.Get("workTime").Int()),
+			regenRate:    int(rsc.Get("regenerationRate").Int()),
+		}
+
+		// if tracking this resource type's positions, add it
+		if val, ok := s.rscPositions[rtype]; ok {
+			val.Add(pos)
+		}
+	}
+
+	// available nodes
+	s.available = make(map[Position]string)
+	for _, node := range world.Get("availableNodes").Array() {
+		pos := Position{
+			x: int(node.Get("position.x").Int()),
+			y: int(node.Get("position.y").Int()),
+		}
+
+		s.available[pos] = node.Get("id").String()
+	}
+
+	// iterate through all the bot states and parse the relevant bits
+	s.claimed = mapset.NewSet[Position]()
+	for _, rawBot := range raw.Get("bots").Array() {
+		// convert bot's territory to set
+		territory := mapset.NewSet[Position]()
+		for _, pos := range rawBot.Get("territory").Array() {
+			territory.Add(Position{
+				x: int(pos.Get("x").Int()),
+				y: int(pos.Get("y").Int()),
+			})
+		}
+
+		// add to the total claimed set
+		s.claimed = s.claimed.Union(territory)
+
+		// rest of the stuff is for this bot only
+		if rawBot.Get("id").String() != bot.id {
+			continue
+		}
+
+		// count each type of building
+		s.bldCount = make(map[BuildingType]int)
+		for _, b := range rawBot.Get("buildings").Array() {
+			s.bldCount[BuildingType(b.Get("type").Int())]++
+		}
+
+		// parse the currently pending actions
+		pending := rawBot.Get("actions").Array()
+		s.pending = make([]PendingAction, len(pending))
+		s.actionCount = make(map[ActionType]int)
+		s.rscActionCount = make(map[ResourceType]int)
+
+		for i, rawAction := range pending {
+			action := PendingAction{
+				atype:     ActionType(rawAction.Get("actionType").Int()),
+				target:    rawAction.Get("targetNodeId").String(),
+				startTick: int(rawAction.Get("tickReceived").Int()),
+				units:     int(rawAction.Get("numberOfUnits").Int()),
+			}
+
+			// update the action count
+			s.actionCount[action.atype] += action.units
+
+			// update the resource count
+			// NOTE campers won't have a linked resource, so we need to
+			// explicitly check for them
+			if rsc, ok := s.resources[action.target]; ok {
+				s.rscActionCount[rsc.rtype] += action.units
+			} else if action.atype == StartCampfire {
+				s.rscActionCount[Heat] += action.units
+			}
+
+			s.pending[i] = action
+		}
+	}
+
+	// calculate all the unclaimed positions
+	s.unclaimed = allPositions.Difference(s.claimed)
 }

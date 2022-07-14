@@ -36,14 +36,14 @@ func (c *receiver) Registered(bot_id string) {
 }
 
 func (c *receiver) ReceiveConfigValues(rawConfig json.RawMessage) {
-	log.Debug("received bot config")
-	config.parse(rawConfig)
+	log.Debug("received game config")
+	parseConfig(&config, rawConfig)
+	log.Debug("game config successfully parsed")
 }
 
-func (c *receiver) ReceiveBotState(rawState map[string]interface{}) {
+func (c *receiver) ReceiveBotState(rawState json.RawMessage) {
 	state := State{}
-	state.parse(rawState)
-
+	parseState(&state, rawState)
 	states <- state
 }
 
@@ -123,7 +123,6 @@ func main() {
 	log.Infof("attempting to register using token %s", token)
 	client.Invoke("Register", token, nickname)
 
-	for state := range states {
-		fmt.Println(state)
+	for _ = range states {
 	}
 }
