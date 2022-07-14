@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"time"
@@ -16,8 +17,10 @@ import (
 
 const DEFAULT_NICKNAME = "BotTheBuildr"
 
-var state_chan = make(chan map[string]interface{})
+var states = make(chan State)
+
 var config = Config{}
+var bot = Bot{}
 
 type receiver struct {
 	signalr.Receiver
@@ -29,15 +32,19 @@ func (c *receiver) Receive(msg string) {
 
 func (c *receiver) Registered(bot_id string) {
 	log.Infof("successfully registered as %s", bot_id)
+	bot.id = bot_id
 }
 
-func (c *receiver) ReceiveConfigValues(raw_config map[string]interface{}) {
+func (c *receiver) ReceiveConfigValues(rawConfig json.RawMessage) {
 	log.Debug("received bot config")
-	config.parse(raw_config)
+	config.parse(rawConfig)
 }
 
-func (c *receiver) ReceiveBotState(state map[string]interface{}) {
-	// state_chan <- state
+func (c *receiver) ReceiveBotState(rawState map[string]interface{}) {
+	state := State{}
+	state.parse(rawState)
+
+	states <- state
 }
 
 func main() {
@@ -116,7 +123,7 @@ func main() {
 	log.Infof("attempting to register using token %s", token)
 	client.Invoke("Register", token, nickname)
 
-	for state := range state_chan {
+	for state := range states {
 		fmt.Println(state)
 	}
 }

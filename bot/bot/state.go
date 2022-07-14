@@ -1,8 +1,11 @@
 package main
 
 import (
+	"fmt"
 	mapset "github.com/deckarep/golang-set/v2"
 )
+
+var _ = fmt.Printf
 
 type Position struct {
 	x, y int
@@ -30,22 +33,41 @@ type ResourceNode struct {
 }
 
 type State struct {
+	// global stuff
+
 	// state tick
 	tick int
+	// scout towers
+	scoutTowers []ScoutTower
+	// resource nodes
+	resources []ResourceNode
+
+	// bot attributes
+
 	// current tier level
 	tier int
+	// current resources
+	rsc map[ResourceType]int
 	// total bot population
 	population int
 	// units available for performing actions
 	availableUnits int
-	// current resources
-	rsc map[ResourceType]int
-	// scouted scout towers
-	scoutTowers []ScoutTower
-	// resource nodes
-	resources []ResourceNode
 	// available nodes
 	available map[Position]string
 	// already claimed territory
 	claimed mapset.Set[Position]
+}
+
+func (s *State) parse(rawState map[string]interface{}) {
+	s.tick = int(rawState["currentTick"].(float64))
+
+	worldMap := rawState["map"].(map[string]interface{})
+
+	// scout tower parsing
+	towers := worldMap["scoutTowers"].(map[string]interface{})
+	s.scoutTowers = make([]ScoutTower, 0, len(towers))
+	// for tower := range towers {
+	// 	pos = tower["position"].(map[string]interface{})
+	// 	s.scoutTowers = append(s.scoutTowers, ScoutTower{
+	// 		id: tower["id"]
 }
