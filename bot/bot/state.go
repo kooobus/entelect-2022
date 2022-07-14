@@ -31,6 +31,26 @@ type ResourceNode struct {
 	regenRate int
 }
 
+// returns the building type which will buff this resource node, if ok == false
+// this resource doesn't have a buff building
+func (r *ResourceNode) buffBuilding() (BuildingType, bool) {
+	ok := true
+	building := Base
+
+	switch r.rtype {
+	case Food:
+		building = FarmersGuild
+	case Wood:
+		building = LumberMill
+	case Stone, Gold:
+		building = Quarry
+	default:
+		ok = false
+	}
+
+	return building, ok
+}
+
 // maps strings to resource types
 var strToResource = map[string]ResourceType{
 	"wood":  Wood,
@@ -214,6 +234,18 @@ func parseState(s *State, rawState json.RawMessage) {
 			}
 
 			s.pending[i] = action
+		}
+	}
+
+	// update the resource nodes to include building buffs
+	for _, rsc := range s.resources {
+		// check resource has a buff building
+		if bld, ok := rsc.buffBuilding(); ok {
+			// check resource is in the bot's territory
+			if s.territory.Contains(rsc.pos) {
+				// increase the reward by the buff building bonus
+				rsc.reward += s.bldCount[bld] * config.buildings[bld].bonus
+			}
 		}
 	}
 

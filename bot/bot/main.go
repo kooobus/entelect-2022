@@ -36,7 +36,7 @@ func (c *receiver) Registered(bot_id string) {
 }
 
 func (c *receiver) ReceiveConfigValues(rawConfig json.RawMessage) {
-	log.Debug("received game config")
+	log.Info("received game config")
 	parseConfig(&config, rawConfig)
 	log.Debug("game config successfully parsed")
 }
@@ -44,7 +44,20 @@ func (c *receiver) ReceiveConfigValues(rawConfig json.RawMessage) {
 func (c *receiver) ReceiveBotState(rawState json.RawMessage) {
 	state := State{}
 	parseState(&state, rawState)
+	log.Debugf("t:%v state parsed", state.tick)
 	states <- state
+}
+
+func init() {
+	// set the logging level
+	switch os.Getenv("LOGLEVEL") {
+	case "TRACE":
+		log.SetLevel(log.TraceLevel)
+	case "DEBUG":
+		log.SetLevel(log.DebugLevel)
+	default:
+		log.SetLevel(log.InfoLevel)
+	}
 }
 
 func main() {
@@ -123,6 +136,7 @@ func main() {
 	log.Infof("attempting to register using token %s", token)
 	client.Invoke("Register", token, nickname)
 
-	for _ = range states {
+	for state := range states {
+		log.Tracef("t:%v processing", state.tick)
 	}
 }

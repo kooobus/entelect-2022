@@ -30,3 +30,5 @@ services:
 
     environment:
       RUNNER_IPV4: 'runner'
+      BUILD: 'latest'
+      LOGLEVEL: 'DEBUG'

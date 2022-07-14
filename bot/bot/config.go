@@ -19,7 +19,7 @@ type PopulationTier struct {
 }
 
 type BuildingConfig struct {
-	bonus     float64
+	bonus     int
 	territory int
 	score     float64
 	buildTime int
@@ -109,7 +109,7 @@ func parseConfig(c *Config, rawMessage json.RawMessage) {
 		}
 
 		c.buildings[b] = BuildingConfig{
-			bonus:     building.Get("statusEffectMultiplier").Float(),
+			bonus:     int(building.Get("statusEffectMultiplier").Int()),
 			territory: int(building.Get("territorySquare").Int()),
 			score:     building.Get("scoreMultiplier").Float(),
 			buildTime: int(building.Get("buildTime").Int()),
