@@ -18,3 +18,9 @@ jobs:
       - run: |
           cd bot/bot
           go build .
+
+      - uses: actions/upload-artifact@v3
+        with:
+          name: build
+          path: bot/bot/bot
+          retention-days: 5
