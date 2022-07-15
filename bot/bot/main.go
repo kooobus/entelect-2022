@@ -99,6 +99,8 @@ func main() {
 
 	// set up the environment
 	env := Environment{}
+	env.profiler.init(&env)
+
 	states := make(chan json.RawMessage)
 
 	// set up the signalr client
@@ -139,5 +141,8 @@ func main() {
 		// parse the raw state
 		state := parseState(&env, rawState)
 		log.Debugf("t:%v processing", state.tick)
+
+		// indicate to the profiler the loop is done
+		env.profiler.done()
 	}
 }

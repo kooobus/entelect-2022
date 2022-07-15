@@ -128,9 +128,11 @@ func parseState(env *Environment, rawState json.RawMessage) State {
 	world := raw.Get("world.map")
 
 	// meta info about the world
+	env.profiler.check("state:meta")
 	s.tick = int(raw.Get("world.currentTick").Int())
 
 	// scout towers
+	env.profiler.check("state:towers")
 	towers := world.Get("scoutTowers").Array()
 	s.scoutTowers = make([]ScoutTower, len(towers))
 
@@ -146,6 +148,7 @@ func parseState(env *Environment, rawState json.RawMessage) State {
 
 	// resource nodes
 	// TODO verify
+	env.profiler.check("state:resources")
 	s.resources = make(map[string]ResourceNode)
 	s.rscPositions = make(map[ResourceType]mapset.Set[Position])
 
@@ -177,6 +180,7 @@ func parseState(env *Environment, rawState json.RawMessage) State {
 	}
 
 	// available nodes
+	env.profiler.check("state:available")
 	s.available = make(map[Position]string)
 	for _, node := range world.Get("availableNodes").Array() {
 		pos := Position{
@@ -188,6 +192,7 @@ func parseState(env *Environment, rawState json.RawMessage) State {
 	}
 
 	// iterate through all the bot states and parse the relevant bits
+	env.profiler.check("state:bot")
 	s.claimed = mapset.NewSet[Position]()
 	for _, rawBot := range raw.Get("bots").Array() {
 		// convert bot's territory to set
@@ -252,6 +257,7 @@ func parseState(env *Environment, rawState json.RawMessage) State {
 	}
 
 	// remove depleted resource nodes and add building buffs where necessary
+	env.profiler.check("state:resources:post")
 	for id, rsc := range s.resources {
 		// if the resource node is depleted, remove it from the list of resources
 		if rsc.amount < rsc.reward {
@@ -270,6 +276,7 @@ func parseState(env *Environment, rawState json.RawMessage) State {
 	}
 
 	// calculate all the unclaimed positions
+	env.profiler.check("state:unclaimed")
 	s.unclaimed = allPositions.Difference(s.claimed)
 
 	return s
