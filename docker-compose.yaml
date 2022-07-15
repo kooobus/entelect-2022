@@ -23,6 +23,7 @@ services:
   bot:
     build:
       context: bot
+      dockerfile: Dockerfile.dev
     entrypoint: "sleep infinity"
 
     volumes:

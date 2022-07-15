@@ -1,0 +1,11 @@
+version: 2
+updates:
+  - package-ecosystem: "golang"
+    directory: "bot/bot"
+    schedule:
+      interval: "daily"
+
+  - package-ecosystem: "docker"
+    directory: "bot/bot"
+    schedule:
+      interval: "weekly"

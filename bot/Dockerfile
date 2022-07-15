@@ -1,5 +1,10 @@
-FROM golang:1.18.3
+FROM golang:1.18.3 as build
 
-WORKDIR /usr/src/app
-RUN useradd -ms /bin/bash dev
-USER dev
+COPY bot/ /usr/src/
+WORKDIR /usr/src/
+RUN go build -o bot .
+
+FROM debian:11-slim
+
+COPY --from=build /usr/src/bot /app/bot
+ENTRYPOINT /app/bot
