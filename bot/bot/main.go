@@ -18,7 +18,7 @@ import (
 const DEFAULT_NICKNAME = "BotTheBuildr"
 
 type Receiver struct {
-	signalr.Receiver
+	signalr.Hub
 
 	states chan json.RawMessage
 	env    *Environment
@@ -36,6 +36,17 @@ func (r *Receiver) ReceiveConfigValues(rawConfig json.RawMessage) {
 
 func (r *Receiver) ReceiveBotState(rawState json.RawMessage) {
 	r.states <- rawState
+}
+
+func (r *Receiver) ReceiveGameComplete(rawState json.RawMessage) {
+	// TODO print bot scores
+}
+
+func (r *Receiver) Disconnect(rawState json.RawMessage) {
+	// runner is requesting us to disconnect, close the states channel to
+	// indicate to the main loop that we're done
+	log.Info("runner requested disconnect")
+	close(r.states)
 }
 
 func init() {
@@ -114,7 +125,7 @@ func main() {
 		signalr.WithConnection(conn),
 		signalr.WithReceiver(&receiver),
 		signalr.Logger(
-			level.NewFilter(kitlog.NewLogfmtLogger(os.Stderr), level.AllowInfo()),
+			level.NewFilter(kitlog.NewLogfmtLogger(os.Stderr), level.AllowError()),
 			false,
 		),
 	)
@@ -137,12 +148,32 @@ func main() {
 	log.Infof("attempting to register using token %s", token)
 	client.Invoke("Register", token, nickname)
 
-	for rawState := range states {
-		// parse the raw state
-		state := parseState(&env, rawState)
-		log.Debugf("t:%v processing", state.tick)
+	// flag keeping track of whether the game is still active
+	active := true
+	// raw state updates will be read into this
+	var rawState json.RawMessage
 
-		// indicate to the profiler the loop is done
-		env.profiler.done()
+	for active {
+		select {
+		case rawState, active = <-states:
+			if active {
+				// parse the raw state
+				state := parseState(&env, rawState)
+				log.Debugf("t:%v processing", state.tick)
+
+				// indicate to the profiler the loop is done
+				env.profiler.done()
+			}
+
+		case <-time.After(1 * time.Second):
+			// timeout, check if the client is still active
+			log.Trace("waiting for state timed out")
+
+			if active = client.State() != signalr.ClientClosed; !active {
+				log.Warning("hub unexpectedly disconnected")
+			}
+		}
 	}
+
+	log.Info("finished playing, have a nice day")
 }
