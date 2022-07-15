@@ -17,35 +17,25 @@ import (
 
 const DEFAULT_NICKNAME = "BotTheBuildr"
 
-var states = make(chan State)
-
-var config = Config{}
-var bot = Bot{}
-
-type receiver struct {
+type Receiver struct {
 	signalr.Receiver
+
+	states chan json.RawMessage
+	env    *Environment
 }
 
-func (c *receiver) Receive(msg string) {
-	fmt.Println(msg)
+func (r *Receiver) Registered(botID string) {
+	log.Infof("successfully registered as %s", botID)
+	r.env.bot.id = botID
 }
 
-func (c *receiver) Registered(bot_id string) {
-	log.Infof("successfully registered as %s", bot_id)
-	bot.id = bot_id
-}
-
-func (c *receiver) ReceiveConfigValues(rawConfig json.RawMessage) {
+func (r *Receiver) ReceiveConfigValues(rawConfig json.RawMessage) {
 	log.Info("received game config")
-	parseConfig(&config, rawConfig)
-	log.Debug("game config successfully parsed")
+	parseConfig(&r.env.config, rawConfig)
 }
 
-func (c *receiver) ReceiveBotState(rawState json.RawMessage) {
-	state := State{}
-	parseState(&state, rawState)
-	log.Debugf("t:%v state parsed", state.tick)
-	states <- state
+func (r *Receiver) ReceiveBotState(rawState json.RawMessage) {
+	r.states <- rawState
 }
 
 func init() {
@@ -107,15 +97,24 @@ func main() {
 		break
 	}
 
+	// set up the environment
+	env := Environment{}
+	states := make(chan json.RawMessage)
+
 	// set up the signalr client
-	sr_logger := kitlog.NewLogfmtLogger(os.Stderr)
-	sr_logger = level.NewFilter(sr_logger, level.AllowInfo())
+	receiver := Receiver{
+		env:    &env,
+		states: states,
+	}
 
 	client, err := signalr.NewClient(
 		ctx,
 		signalr.WithConnection(conn),
-		signalr.WithReceiver(&receiver{}),
-		signalr.Logger(sr_logger, false),
+		signalr.WithReceiver(&receiver),
+		signalr.Logger(
+			level.NewFilter(kitlog.NewLogfmtLogger(os.Stderr), level.AllowInfo()),
+			false,
+		),
 	)
 
 	if err != nil {
@@ -136,7 +135,9 @@ func main() {
 	log.Infof("attempting to register using token %s", token)
 	client.Invoke("Register", token, nickname)
 
-	for state := range states {
-		log.Tracef("t:%v processing", state.tick)
+	for rawState := range states {
+		// parse the raw state
+		state := parseState(&env, rawState)
+		log.Debugf("t:%v processing", state.tick)
 	}
 }

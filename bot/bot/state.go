@@ -31,6 +31,10 @@ type ResourceNode struct {
 	regenRate int
 }
 
+func (r *ResourceNode) rewardPerTick() {
+
+}
+
 // returns the building type which will buff this resource node, if ok == false
 // this resource doesn't have a buff building
 func (r *ResourceNode) buffBuilding() (BuildingType, bool) {
@@ -116,7 +120,9 @@ type State struct {
 	rscActionCount map[ResourceType]int
 }
 
-func parseState(s *State, rawState json.RawMessage) {
+func parseState(env *Environment, rawState json.RawMessage) State {
+	s := State{}
+
 	// parse the raw message as json
 	raw := gjson.ParseBytes(rawState)
 	world := raw.Get("world.map")
@@ -197,8 +203,16 @@ func parseState(s *State, rawState json.RawMessage) {
 		s.claimed = s.claimed.Union(territory)
 
 		// rest of the stuff is for this bot only
-		if rawBot.Get("id").String() != bot.id {
+		if rawBot.Get("id").String() != env.bot.id {
 			continue
+		}
+
+		// check if the bot's position has been set yet
+		if env.bot.pos == (Position{}) {
+			env.bot.pos = Position{
+				x: int(rawBot.Get("baseLocation.x").Int()),
+				y: int(rawBot.Get("baseLocation.y").Int()),
+			}
 		}
 
 		// count each type of building
@@ -237,18 +251,26 @@ func parseState(s *State, rawState json.RawMessage) {
 		}
 	}
 
-	// update the resource nodes to include building buffs
-	for _, rsc := range s.resources {
+	// remove depleted resource nodes and add building buffs where necessary
+	for id, rsc := range s.resources {
+		// if the resource node is depleted, remove it from the list of resources
+		if rsc.amount < rsc.reward {
+			delete(s.resources, id)
+			continue
+		}
+
 		// check resource has a buff building
 		if bld, ok := rsc.buffBuilding(); ok {
 			// check resource is in the bot's territory
 			if s.territory.Contains(rsc.pos) {
 				// increase the reward by the buff building bonus
-				rsc.reward += s.bldCount[bld] * config.buildings[bld].bonus
+				rsc.reward += s.bldCount[bld] * env.config.buildings[bld].bonus
 			}
 		}
 	}
 
 	// calculate all the unclaimed positions
 	s.unclaimed = allPositions.Difference(s.claimed)
+
+	return s
 }
