@@ -60,7 +60,7 @@ func parseConfig(c *Config, rawMessage json.RawMessage) {
 		mins := tier.Get("tierResourceConstraints").Map()
 		maxs := tier.Get("tierMaxResources").Map()
 
-		for key, _ := range mins {
+		for key := range mins {
 			rsc[strToResource[key]] = Range[int]{
 				min: int(mins[key].Int()),
 				max: int(maxs[key].Int()),

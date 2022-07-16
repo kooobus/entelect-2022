@@ -4,13 +4,13 @@ type ActionType int
 
 const (
 	Scout             ActionType = 1
-	Mine                         = 2
-	Farm                         = 3
-	Lumber                       = 4
-	StartCampfire                = 5
-	BuildQuarry                  = 6
-	BuildFarmersGuild            = 7
-	BuildLumberMill              = 8
+	Mine              ActionType = 2
+	Farm              ActionType = 3
+	Lumber            ActionType = 4
+	StartCampfire     ActionType = 5
+	BuildQuarry       ActionType = 6
+	BuildFarmersGuild ActionType = 7
+	BuildLumberMill   ActionType = 8
 )
 
 func actionToStr(atype ActionType) string {
@@ -40,17 +40,17 @@ type ResourceType int
 
 const (
 	Wood  ResourceType = 1
-	Food               = 2
-	Stone              = 3
-	Gold               = 4
-	Heat               = 5
+	Food  ResourceType = 2
+	Stone ResourceType = 3
+	Gold  ResourceType = 4
+	Heat  ResourceType = 5
 )
 
 type BuildingType int
 
 const (
 	Base         BuildingType = 1
-	Quarry                    = 6
-	FarmersGuild              = 7
-	LumberMill                = 8
+	Quarry       BuildingType = 6
+	FarmersGuild BuildingType = 7
+	LumberMill   BuildingType = 8
 )

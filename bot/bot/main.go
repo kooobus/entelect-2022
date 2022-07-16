@@ -99,10 +99,10 @@ func main() {
 	var conn signalr.Connection
 
 	for {
-		create_ctx, _ := context.WithTimeout(ctx, 2*time.Second)
-		var err error
+		create_ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
 
-		conn, err = signalr.NewHTTPConnection(create_ctx, runner)
+		new_conn, err := signalr.NewHTTPConnection(create_ctx, runner)
 
 		if err != nil {
 			log.Warning("runner not ready to accept connections yet")
@@ -110,6 +110,7 @@ func main() {
 			continue
 		}
 
+		conn = new_conn
 		break
 	}
 
@@ -179,7 +180,7 @@ func main() {
 
 					log.Debugf("sending %v", fmt.Sprintf("%v", count)[3:])
 
-					ir, _ := <-client.Invoke("SendPlayerCommand", CommandPayload{
+					ir := <-client.Invoke("SendPlayerCommand", CommandPayload{
 						PlayerID: env.bot.id,
 						Actions:  actions,
 					})

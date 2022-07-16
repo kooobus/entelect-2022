@@ -9,3 +9,6 @@ dlv:
 
 fmt: *.go
 	gofmt -w *.go
+
+lint: *.go
+	golangci-lint run
