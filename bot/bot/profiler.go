@@ -15,12 +15,19 @@ type Profiler struct {
 	order []string
 	// durations of each checkpoint
 	durations map[string][]time.Duration
+
+	// max ticks value from the config to reserve the correct capacity upfront
+	maxTicks int
 }
 
-// init the profiler
-func (p *Profiler) init(env *Environment) {
-	p.durations = make(map[string][]time.Duration)
-	p.env = env
+func newProfiler() *Profiler {
+	return &Profiler{
+		durations: make(map[string][]time.Duration),
+	}
+}
+
+func (p *Profiler) updateConfig(config *Config) {
+	p.maxTicks = config.maxTicks
 }
 
 // creates a checkpoint in time for profiling
@@ -33,7 +40,7 @@ func (p *Profiler) check(checkpoint string) {
 			p.durations[p.prevCheck] = append(cur, now.Sub(p.prevTime))
 		} else {
 			// checkpoint doesn't exist yet, set up a new slice for the checkpoint
-			p.durations[p.prevCheck] = make([]time.Duration, 0, p.env.config.maxTicks)
+			p.durations[p.prevCheck] = make([]time.Duration, 0, p.maxTicks)
 			// store the order of the checkpoints
 			p.order = append(p.order, checkpoint)
 		}

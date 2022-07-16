@@ -36,7 +36,10 @@ func (r *Receiver) Registered(botID string) {
 
 func (r *Receiver) ReceiveConfigValues(rawConfig json.RawMessage) {
 	log.Info("received game config")
-	parseConfig(&r.env.config, rawConfig)
+	// parse the raw config
+	parseConfig(r.env.config, rawConfig)
+	// update the profiler config
+	r.env.profiler.updateConfig(r.env.config)
 }
 
 func (r *Receiver) ReceiveBotState(rawState json.RawMessage) {
@@ -115,8 +118,11 @@ func main() {
 	}
 
 	// set up the environment
-	env := Environment{}
-	env.profiler.init(&env)
+	env := Environment{
+		profiler: newProfiler(),
+		bot:      newBot(),
+		config:   &Config{},
+	}
 
 	states := make(chan json.RawMessage)
 
@@ -131,7 +137,7 @@ func main() {
 		signalr.WithConnection(conn),
 		signalr.WithReceiver(&receiver),
 		signalr.Logger(
-			level.NewFilter(kitlog.NewLogfmtLogger(os.Stderr), level.AllowError()),
+			level.NewFilter(kitlog.NewLogfmtLogger(os.Stderr), level.AllowInfo()),
 			false,
 		),
 	)
