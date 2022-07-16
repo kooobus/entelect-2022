@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/philippseith/signalr"
 	log "github.com/sirupsen/logrus"
+	"nhooyr.io/websocket"
 
 	kitlog "github.com/go-kit/log"
 	"github.com/go-kit/log/level"
@@ -92,20 +93,19 @@ func main() {
 		runner = "localhost"
 	}
 
-	runner = fmt.Sprintf("http://%s:5000/runnerhub", runner)
+	runner = fmt.Sprintf("ws://%s:5000/runnerhub", runner)
 
 	log.Infof("attempting to connect to %s", runner)
 
 	// attempt to connect to the runner
-	ctx := context.TODO()
-
-	var conn signalr.Connection
-
-	for {
-		create_ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	var conn *websocket.Conn
+	for conn == nil {
+		// create new timeout context
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
 
-		new_conn, err := signalr.NewHTTPConnection(create_ctx, runner)
+		// attempt to make the connection
+		ws, _, err := websocket.Dial(ctx, runner, nil)
 
 		if err != nil {
 			log.Warning("runner not ready to accept connections yet")
@@ -113,9 +113,12 @@ func main() {
 			continue
 		}
 
-		conn = new_conn
-		break
+		// connection was successful, break out and set up a signalr client
+		conn = ws
 	}
+
+	// increase the max websocket read size
+	conn.SetReadLimit(1 << 32)
 
 	// set up the environment
 	env := Environment{
@@ -132,9 +135,15 @@ func main() {
 		states: states,
 	}
 
+	ctx := context.Background()
+
+	// convert the websocket to a net.Conn struct so that it's compatible with
+	// the signalr library
+	netCon := websocket.NetConn(ctx, conn, websocket.MessageText)
+
 	client, err := signalr.NewClient(
 		ctx,
-		signalr.WithConnection(conn),
+		signalr.WithConnection(signalr.NewNetConnection(ctx, netCon)),
 		signalr.WithReceiver(&receiver),
 		signalr.Logger(
 			level.NewFilter(kitlog.NewLogfmtLogger(os.Stderr), level.AllowInfo()),

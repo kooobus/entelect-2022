@@ -5,8 +5,6 @@ import (
 )
 
 type Profiler struct {
-	env *Environment
-
 	// previous checkpoint
 	prevCheck string
 	// previous timestamp
