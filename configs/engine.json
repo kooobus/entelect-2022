@@ -10,7 +10,7 @@
   "ProcessTick": 10,
   "NumberOfRegionsInMapLength": 4,
   "ScoutWorkTime": 2,
-  "MaxTicks": 50,
+  "MaxTicks": 10,
   "WorldSeed": 52323,
   "MinimumPopulation": 4,
   "PopulationTiers": [

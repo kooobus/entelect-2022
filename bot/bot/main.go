@@ -180,7 +180,7 @@ func main() {
 			if active {
 				// parse the raw state
 				state := parseState(&env, rawState)
-				log.Debugf("t:%v processing", state.tick)
+				log.Tracef("t:%v processing", state.tick)
 
 				// calculate actions to take
 				env.bot.updateState(&state)
@@ -218,6 +218,9 @@ func main() {
 			}
 		}
 	}
+
+	// print profiling stats
+	env.profiler.printStats()
 
 	log.Info("finished playing, have a nice day")
 }
