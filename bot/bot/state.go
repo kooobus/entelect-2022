@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"math"
+	"sort"
 
 	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/tidwall/gjson"
@@ -9,6 +11,14 @@ import (
 
 type Position struct {
 	x, y int
+}
+
+// calculates distance from one position to another
+func (p *Position) distance(other Position) int {
+	dx := p.x - other.x
+	dy := p.y - other.y
+
+	return int(math.RoundToEven(math.Sqrt(float64(dx*dx + dy*dy))))
 }
 
 type ScoutTower struct {
@@ -29,10 +39,16 @@ type ResourceNode struct {
 	workTime int
 	// rate at which resource is regenerated
 	regenRate int
+
+	// calculated parameters
+	duration      int
+	rewardPerTick float64
 }
 
-func (r *ResourceNode) rewardPerTick() {
-
+// calculates various parameters for the resource node
+func (r *ResourceNode) calcParameters(env *Environment) {
+	r.duration = r.pos.distance(env.bot.pos) + r.workTime + 1
+	r.rewardPerTick = float64(r.reward) / float64(r.duration)
 }
 
 // returns the building type which will buff this resource node, if ok == false
@@ -91,6 +107,8 @@ type State struct {
 	resources map[string]ResourceNode
 	// resource positions for territory calculations
 	rscPositions map[ResourceType]mapset.Set[Position]
+	// resources ordered by their reward per ticks
+	rscOrdering map[ResourceType][]string
 	// available nodes
 	available map[Position]string
 	// already claimed territory (all bots)
@@ -220,6 +238,16 @@ func parseState(env *Environment, rawState json.RawMessage) State {
 			}
 		}
 
+		// parse various basic attrs of bot's state
+		s.tier = int(rawBot.Get("currentTierLevel").Int())
+		s.population= int(rawBot.Get("population").Int())
+		s.availableUnits = int(rawBot.Get("availableUnits").Int())
+
+		s.rsc = make(map[ResourceType]int)
+		for _, r := range []string{"wood", "food", "stone", "gold", "heat"} {
+			s.rsc[strToResource[r]] = int(rawBot.Get(r).Int())
+		}
+
 		// count each type of building
 		s.bldCount = make(map[BuildingType]int)
 		for _, b := range rawBot.Get("buildings").Array() {
@@ -273,6 +301,32 @@ func parseState(env *Environment, rawState json.RawMessage) State {
 				rsc.reward += s.bldCount[bld] * env.config.buildings[bld].bonus
 			}
 		}
+
+		// update the node's calculated parameters
+		rsc.calcParameters(env)
+	}
+
+	// sort each resource type by their reward per tick values
+	// TODO verify
+	env.profiler.check("state:resources:ordering")
+	rscNodeTypes := []ResourceType{Food, Wood, Stone, Gold}
+
+	// sort the resources into their different types
+	s.rscOrdering = make(map[ResourceType][]string)
+	for _, rsc := range rscNodeTypes {
+		s.rscOrdering[rsc] = make([]string, 0)
+	}
+
+	for id, rsc := range s.resources {
+		s.rscOrdering[rsc.rtype] = append(s.rscOrdering[rsc.rtype], id)
+	}
+
+	// now sort each resource type by their reward
+	for _, rsc := range s.rscOrdering {
+		sort.Slice(rsc, func(i, j int) bool {
+			// higher reward should be first, so swapping order here
+			return s.resources[rsc[j]].rewardPerTick < s.resources[rsc[i]].rewardPerTick
+		})
 	}
 
 	// calculate all the unclaimed positions
