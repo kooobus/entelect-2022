@@ -240,8 +240,9 @@ func parseState(env *Environment, rawState json.RawMessage) State {
 
 		// parse various basic attrs of bot's state
 		s.tier = int(rawBot.Get("currentTierLevel").Int())
-		s.population= int(rawBot.Get("population").Int())
+		s.population = int(rawBot.Get("population").Int())
 		s.availableUnits = int(rawBot.Get("availableUnits").Int())
+		s.territory = territory
 
 		s.rsc = make(map[ResourceType]int)
 		for _, r := range []string{"wood", "food", "stone", "gold", "heat"} {

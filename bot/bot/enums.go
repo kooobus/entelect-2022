@@ -13,6 +13,29 @@ const (
 	BuildLumberMill              = 8
 )
 
+func actionToStr(atype ActionType) string {
+	switch atype {
+	case Scout:
+		return "SCOUT"
+	case Mine:
+		return "MINE"
+	case Farm:
+		return "FARM"
+	case Lumber:
+		return "LUMBER"
+	case StartCampfire:
+		return "CAMPFIRE"
+	case BuildQuarry:
+		return "QUARRY"
+	case BuildFarmersGuild:
+		return "FARMERS_GUILD"
+	case BuildLumberMill:
+		return "LUMBER_MILL"
+	}
+
+	return ""
+}
+
 type ResourceType int
 
 const (

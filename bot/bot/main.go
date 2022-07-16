@@ -17,6 +17,11 @@ import (
 
 const DEFAULT_NICKNAME = "BotTheBuildr"
 
+type CommandPayload struct {
+	PlayerID string   `json:"playerId"`
+	Actions  []Action `json:"actions"`
+}
+
 type Receiver struct {
 	signalr.Hub
 
@@ -160,6 +165,29 @@ func main() {
 				// parse the raw state
 				state := parseState(&env, rawState)
 				log.Debugf("t:%v processing", state.tick)
+
+				// calculate actions to take
+				env.bot.updateState(&state)
+				if actions := env.bot.getActions(); len(actions) > 0 {
+					env.profiler.check("send")
+
+					// count number of each type of action
+					count := make(map[string]int)
+					for _, action := range actions {
+						count[actionToStr(action.Type)] += action.Units
+					}
+
+					log.Debugf("sending %v", fmt.Sprintf("%v", count)[3:])
+
+					ir, _ := <-client.Invoke("SendPlayerCommand", CommandPayload{
+						PlayerID: env.bot.id,
+						Actions:  actions,
+					})
+
+					if ir.Error != nil {
+						log.Warningf("error sending action, error: %v", ir.Error)
+					}
+				}
 
 				// indicate to the profiler the loop is done
 				env.profiler.done()
