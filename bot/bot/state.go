@@ -31,6 +31,8 @@ type ResourceNode struct {
 	pos   Position
 	// number of resources left to retrieve
 	amount int
+	// maximum number of units allowed at the node
+	maxUnits int
 	// number of units currently occupying the node
 	currentUnits int
 	// amount of resource retrieved per unit sent to node
@@ -71,6 +73,21 @@ func (r *ResourceNode) buffBuilding() (BuildingType, bool) {
 	return building, ok
 }
 
+// returns the available slots, taking into account how much of the node is left
+func (r *ResourceNode) slotsAvailable() int {
+	avail := r.maxUnits - r.currentUnits
+	if left := r.amount/r.reward - r.currentUnits; left < avail {
+		avail = left
+	}
+
+	// limit negative values
+	if avail < 0 {
+		return 0
+	}
+
+	return avail
+}
+
 // maps strings to resource types
 var strToResource = map[string]ResourceType{
 	"wood":  Wood,
@@ -104,7 +121,7 @@ type State struct {
 	// scout towers
 	scoutTowers []ScoutTower
 	// resource nodes
-	resources map[string]ResourceNode
+	resources map[string]*ResourceNode
 	// resource positions for territory calculations
 	rscPositions map[ResourceType]mapset.Set[Position]
 	// resources ordered by their reward per ticks
@@ -130,6 +147,8 @@ type State struct {
 	bldCount map[BuildingType]int
 	// pending actions
 	pending []PendingAction
+	// pending resources gathered
+	pendingRsc map[ResourceType]float64
 	// claimed territory (this bot)
 	territory mapset.Set[Position]
 	// count of each action type being performed
@@ -167,7 +186,7 @@ func parseState(env *Environment, rawState json.RawMessage) State {
 	// resource nodes
 	// TODO verify
 	env.profiler.check("state:resources")
-	s.resources = make(map[string]ResourceNode)
+	s.resources = make(map[string]*ResourceNode)
 	s.rscPositions = make(map[ResourceType]mapset.Set[Position])
 
 	for _, rsc := range []ResourceType{Wood} {
@@ -181,10 +200,11 @@ func parseState(env *Environment, rawState json.RawMessage) State {
 			y: int(rsc.Get("position.y").Int()),
 		}
 
-		s.resources[rsc.Get("id").String()] = ResourceNode{
+		s.resources[rsc.Get("id").String()] = &ResourceNode{
 			rtype:        rtype,
 			pos:          pos,
 			amount:       int(rsc.Get("amount").Int()),
+			maxUnits:     int(rsc.Get("maxUnits").Int()),
 			currentUnits: int(rsc.Get("currentUnits").Int()),
 			reward:       int(rsc.Get("reward").Int()),
 			workTime:     int(rsc.Get("workTime").Int()),
@@ -309,7 +329,7 @@ func parseState(env *Environment, rawState json.RawMessage) State {
 
 	// sort each resource type by their reward per tick values
 	// TODO verify
-	env.profiler.check("state:resources:ordering")
+	env.profiler.check("state:resources:order")
 	rscNodeTypes := []ResourceType{Food, Wood, Stone, Gold}
 
 	// sort the resources into their different types
@@ -328,6 +348,21 @@ func parseState(env *Environment, rawState json.RawMessage) State {
 			// higher reward should be first, so swapping order here
 			return s.resources[rsc[j]].rewardPerTick < s.resources[rsc[i]].rewardPerTick
 		})
+	}
+
+	// calculate the pending resources
+	env.profiler.check("state:resources:pending")
+	s.pendingRsc = make(map[ResourceType]float64)
+	cfReward := float64(env.config.campfire.reward) / float64(env.config.campfire.workTime+1)
+
+	for _, a := range s.pending {
+		ticks := s.tick - a.startTick
+
+		if a.atype == StartCampfire {
+			s.pendingRsc[Heat] += float64(ticks*a.units) * cfReward
+		} else if rsc, ok := s.resources[a.target]; ok {
+			s.pendingRsc[rsc.rtype] += float64(ticks*a.units) * rsc.rewardPerTick
+		}
 	}
 
 	// calculate all the unclaimed positions

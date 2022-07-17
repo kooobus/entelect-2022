@@ -6,6 +6,9 @@ import (
 	mapset "github.com/deckarep/golang-set/v2"
 )
 
+// used in campfire actions
+const empty_uuid = "00000000-0000-0000-0000-000000000000"
+
 type Action struct {
 	Type   ActionType `json:"type"`
 	Target string     `json:"id"`
@@ -13,8 +16,9 @@ type Action struct {
 }
 
 type Bot struct {
-	id  string
-	pos Position
+	config *Config
+	id     string
+	pos    Position
 
 	state *State
 	// already scouted towers
@@ -22,8 +26,9 @@ type Bot struct {
 }
 
 // returns a new bot to use
-func newBot() *Bot {
+func newBot(config *Config) *Bot {
 	return &Bot{
+		config:  config,
 		scouted: mapset.NewSet[string](),
 	}
 }
@@ -63,24 +68,226 @@ func (b *Bot) nextTower() (string, bool) {
 	return towers[min].id, true
 }
 
+// calculates the needed resources to sustain the given growth for the given
+// number of rounds
+func (b *Bot) rscRequired(rounds int, rsc ResourceType, growth float64) int {
+	// float64 because we're going to be working with floats mostly
+	pop := float64(b.state.population)
+
+	// retrieve settings for the calculation
+	popChange := b.config.tiers[b.state.tier].popChange
+	consumption := b.config.consumption[rsc]
+	surplus := b.config.surplus[rsc]
+
+	// calculate population multiplier needed to achieve target growth
+	popMul := (growth-popChange.min)/(popChange.max-popChange.min) - 0.5
+
+	needed := 0.0
+	for i := 0; i < rounds; i++ {
+		// add consumption
+		needed += math.Ceil(pop * consumption)
+		// increase population by target growth
+		if i < rounds-1 {
+			pop += math.Ceil(pop * growth)
+		}
+	}
+
+	// if this resource has a surplus requirement, add it here (only the last
+	// round's surplus is needed)
+	if surplus > 0 {
+		// add another round of consumption (engine does this in its calculation)
+		needed += math.Ceil(pop * consumption)
+		// add surplus needed to reach target growth
+		needed += math.Ceil(popMul * pop / surplus)
+	}
+
+	return int(math.Ceil(needed))
+}
+
+// calculates a reasonable average reward per tick per unit for the given
+// resource type. becomes inaccurate in end-game where many nodes are being
+// mined concurrently
+func (b *Bot) avgReward(rsc ResourceType) float64 {
+	// campfire reward is always constant
+	if rsc == Heat {
+		return float64(b.config.campfire.reward) / float64(b.config.campfire.workTime+1)
+	}
+
+	// calculate the mean reward for the current top 3 nodes
+	nodes := b.state.rscOrdering[rsc][:3]
+	if len(nodes) == 0 {
+		return 0.0
+	}
+
+	rwd := 0.0
+	for _, node := range nodes {
+		rwd += b.state.resources[node].rewardPerTick
+	}
+
+	return rwd / float64(len(nodes))
+}
+
+// calculates how much additional units needs to be deployed to reach the given
+// resource targets in the given number of ticks
+func (b *Bot) unitsRequired(targets map[ResourceType]int, ticks int) map[ResourceType]int {
+	units := make(map[ResourceType]int)
+
+	for rsc, target := range targets {
+		units[rsc] = 0
+
+		// if there is no resources of this type discovered/left, ignore it
+		if (rsc != Heat) && (len(b.state.rscOrdering[rsc]) == 0) {
+			continue
+		}
+
+		// calculate shortfall from the target, taking into account pending
+		// resources
+		shortfall := float64(target-b.state.rsc[rsc]) - b.state.pendingRsc[rsc]
+
+		// if the shortfall is negative it means we don't need any additional
+		// units
+		if shortfall < 0 {
+			continue
+		}
+
+		// calculate the average reward per tick per unit
+		rwd := b.avgReward(rsc)
+
+		// calculate the number of units that should be actively busy
+		units[rsc] = int(math.Ceil(shortfall / rwd / float64(ticks)))
+		// substract all the currently busy units
+		units[rsc] -= b.state.rscActionCount[rsc]
+
+		// limit the units to zero
+		if units[rsc] < 0 {
+			units[rsc] = 0
+		}
+	}
+
+	return units
+}
+
 func (b *Bot) getActions() []Action {
 	// queued actions are stored here
 	todo := make([]Action, 0)
-	// units gets updated as actions are queued
+	// available gets updated as actions are queued
+	available := b.state.availableUnits
 	// engine can send a negative amount of available units
-	units := b.state.availableUnits
-	if units < 0 {
-		units = 0
+	if available < 0 {
+		available = 0
 	}
 
 	// queues an action on the todo list and updates available units
 	addAction := func(action Action) {
 		todo = append(todo, action)
-		units -= action.Units
+		available -= action.Units
 	}
 
+	// distributes units to gather the given resource
+	// keeps track of already distributes units
+	nodeAlloc := make(map[string]int)
+	gatherResource := func(rsc ResourceType, units int) {
+		// limit units to the maximum available
+		if units > available {
+			units = available
+		}
+
+		// if there is no more units available, don't queue any actions
+		if units <= 0 {
+			return
+		}
+
+		if rsc == Heat {
+			addAction(Action{
+				Type:   StartCampfire,
+				Target: empty_uuid,
+				Units:  units,
+			})
+		} else {
+			var action ActionType
+
+			switch rsc {
+			case Food:
+				action = Farm
+			case Wood:
+				action = Lumber
+			case Stone, Gold:
+				action = Mine
+			}
+
+			// iterate through the resource nodes in order of reward per tick
+			for _, nodeID := range b.state.rscOrdering[rsc] {
+				node := b.state.resources[nodeID]
+				slots := node.slotsAvailable() - nodeAlloc[nodeID]
+
+				// if there's no more slots available, skip this resource
+				if slots <= 0 {
+					continue
+				}
+
+				// calculate how much units to send
+				send := units
+				if units > slots {
+					send = slots
+				}
+
+				// queue the action
+				addAction(Action{
+					Type:   action,
+					Target: nodeID,
+					Units:  send,
+				})
+
+				// stop distributing once target units have been reached
+				if units -= send; units <= 0 {
+					break
+				}
+			}
+		}
+	}
+
+	// calculates how much wood is needed to generate the specified amount of
+	// heat
+	woodRequired := func(heat int) int {
+		return heat*b.config.campfire.wood/b.config.campfire.reward + 1
+	}
+
+	tier := b.config.tiers[b.state.tier]
+	// ticks left for this round
+	roundTicks := b.config.cycle - ((b.state.tick + 1) % b.config.cycle)
+
+	// PRIORITY 1: essential gathering
+
+	// calculate min resources needed to sustain consumption
+	// number of rounds which should be sustainable
+	const rscBuffer int = 2
+	growth := tier.popChange.max
+
+	// calculate minimum resources needed to sustain population
+	minConsume := make(map[ResourceType]int)
+	minConsume[Food] = b.rscRequired(rscBuffer, Food, growth)
+	minConsume[Heat] = b.rscRequired(rscBuffer, Heat, growth)
+	minConsume[Wood] = woodRequired(minConsume[Heat])
+
+	// calculate min units needed to reach min consume targets
+	minUnits := b.unitsRequired(minConsume, roundTicks)
+
+	// limit campers by available wood
+	if max := b.state.rsc[Wood] / b.config.campfire.wood; max < minUnits[Heat] {
+		minUnits[Heat] = max
+	}
+
+	// distribute the minimum amount of units required to sustain the population
+	for rsc, needed := range minUnits {
+		gatherResource(rsc, needed)
+	}
+
+	// set the minimum resources to reach the next tier
+	// minTier[Stone] = nextTier.rsc[Stone].min
+	// minTier[Gold] = nextTier.rsc[Gold].min
+
 	// PRIORITY 2: scouting
-	for tower, ok := b.nextTower(); (units > 0) && ok; tower, ok = b.nextTower() {
+	for tower, ok := b.nextTower(); (available > 0) && ok; tower, ok = b.nextTower() {
 		addAction(Action{
 			Type:   Scout,
 			Target: tower,

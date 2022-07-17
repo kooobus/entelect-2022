@@ -39,8 +39,6 @@ func (r *Receiver) ReceiveConfigValues(rawConfig json.RawMessage) {
 	log.Info("received game config")
 	// parse the raw config
 	parseConfig(r.env.config, rawConfig)
-	// update the profiler config
-	r.env.profiler.updateConfig(r.env.config)
 }
 
 func (r *Receiver) ReceiveBotState(rawState json.RawMessage) {
@@ -121,10 +119,11 @@ func main() {
 	conn.SetReadLimit(1 << 32)
 
 	// set up the environment
+	config := &Config{}
 	env := Environment{
-		profiler: newProfiler(),
-		bot:      newBot(),
-		config:   &Config{},
+		config:   config,
+		profiler: newProfiler(config),
+		bot:      newBot(config),
 	}
 
 	states := make(chan json.RawMessage)
@@ -193,7 +192,7 @@ func main() {
 						count[actionToStr(action.Type)] += action.Units
 					}
 
-					log.Debugf("sending %v", fmt.Sprintf("%v", count)[3:])
+					log.Debugf("t%v: sending %v", state.tick, fmt.Sprintf("%v", count)[3:])
 
 					ir := <-client.Invoke("SendPlayerCommand", CommandPayload{
 						PlayerID: env.bot.id,

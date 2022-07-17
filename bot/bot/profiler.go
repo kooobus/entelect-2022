@@ -8,6 +8,8 @@ import (
 )
 
 type Profiler struct {
+	config *Config
+
 	// previous checkpoint
 	prevCheck string
 	// previous timestamp
@@ -19,20 +21,16 @@ type Profiler struct {
 	// durations of each checkpoint
 	durations     map[string][]time.Duration
 	loopDurations []time.Duration
-
-	// max ticks value from the config to reserve the correct capacity upfront
-	maxTicks int
+	// number of loops profiled
+	loops int
 }
 
-func newProfiler() *Profiler {
+func newProfiler(config *Config) *Profiler {
 	return &Profiler{
+		config:        config,
 		durations:     make(map[string][]time.Duration),
 		loopDurations: make([]time.Duration, 0),
 	}
-}
-
-func (p *Profiler) updateConfig(config *Config) {
-	p.maxTicks = config.maxTicks
 }
 
 // creates a checkpoint in time for profiling
@@ -45,7 +43,7 @@ func (p *Profiler) check(checkpoint string) {
 			p.durations[p.prevCheck] = append(cur, now.Sub(p.prevTime))
 		} else {
 			// checkpoint doesn't exist yet, set up a new slice for the checkpoint
-			p.durations[p.prevCheck] = make([]time.Duration, 0, p.maxTicks)
+			p.durations[p.prevCheck] = make([]time.Duration, 0, p.config.maxTicks)
 			// store the order of the checkpoints
 			p.order = append(p.order, p.prevCheck)
 		}
@@ -62,9 +60,21 @@ func (p *Profiler) done() {
 	p.loopDurations = append(p.loopDurations, time.Since(p.loopStart))
 	// restart the profiling loop
 	p.check("")
+
+	p.loops += 1
 }
 
 func (p *Profiler) printStats() {
+	// check if there is any profiling data
+	if p.loops == 0 {
+		log.Warning("no loops profiled")
+		return
+	}
+
+	log.Debugf("profiling data:")
+
+	const tbl = "%-25v[%-10v%-10v%-10v]"
+
 	// individual checkpoints
 	for _, check := range p.order {
 		dur := p.durations[check]
@@ -77,7 +87,7 @@ func (p *Profiler) printStats() {
 		med := dur[len(dur)/2]
 		max := dur[len(dur)-1]
 
-		log.Debugf("%-30v[%-10v%-10v%-10v]", check+":", min, med, max)
+		log.Debugf(tbl, check+":", min, med, max)
 	}
 
 	// total loop timing
@@ -92,5 +102,5 @@ func (p *Profiler) printStats() {
 	med := p.loopDurations[len(p.loopDurations)/2]
 	max := p.loopDurations[len(p.loopDurations)-1]
 
-	log.Infof("%-30v[%-10v%-10v%-10v]", "total timing:", min, med, max)
+	log.Infof(tbl, "total timing:", min, med, max)
 }

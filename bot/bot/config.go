@@ -27,18 +27,21 @@ type BuildingConfig struct {
 }
 
 type Config struct {
-	tiers          []PopulationTier
-	cycle          int
-	maxTicks       int
-	surplus        map[ResourceType]float64
-	consumption    map[ResourceType]float64
-	scoutTime      int
-	campfireWood   int
-	campfireReward int
-	buildings      map[BuildingType]BuildingConfig
-	regionSize     int
-	regionCount    int
-	mapSize        int
+	tiers       []PopulationTier
+	cycle       int
+	maxTicks    int
+	surplus     map[ResourceType]float64
+	consumption map[ResourceType]float64
+	scoutTime   int
+	campfire    struct {
+		wood     int
+		reward   int
+		workTime int
+	}
+	buildings   map[BuildingType]BuildingConfig
+	regionSize  int
+	regionCount int
+	mapSize     int
 }
 
 // parses raw game config into relevant data structures
@@ -95,8 +98,9 @@ func parseConfig(c *Config, rawMessage json.RawMessage) {
 
 	// campfire settings
 	campfire := raw.Get("resourceGenerationConfig.campfire")
-	c.campfireWood = int(campfire.Get("resourceConsumption.Wood.0").Int())
-	c.campfireReward = int(campfire.Get("rewardRange.0").Int())
+	c.campfire.wood = int(campfire.Get("resourceConsumption.Wood.0").Int())
+	c.campfire.reward = int(campfire.Get("rewardRange.0").Int())
+	c.campfire.workTime = int(campfire.Get("workTimeRange.0").Int())
 
 	// building configs
 	c.buildings = make(map[BuildingType]BuildingConfig)

@@ -4,7 +4,7 @@ run:
 build:
 	go build .
 
-dlv:
+debug:
 	dlv debug
 
 fmt: *.go
