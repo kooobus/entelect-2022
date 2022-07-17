@@ -8,7 +8,7 @@ import (
 )
 
 type Profiler struct {
-	config *Config
+	env *Environment
 
 	// previous checkpoint
 	prevCheck string
@@ -25,9 +25,9 @@ type Profiler struct {
 	loops int
 }
 
-func newProfiler(config *Config) *Profiler {
+func newProfiler(env *Environment) *Profiler {
 	return &Profiler{
-		config:        config,
+		env:           env,
 		durations:     make(map[string][]time.Duration),
 		loopDurations: make([]time.Duration, 0),
 	}
@@ -43,7 +43,7 @@ func (p *Profiler) check(checkpoint string) {
 			p.durations[p.prevCheck] = append(cur, now.Sub(p.prevTime))
 		} else {
 			// checkpoint doesn't exist yet, set up a new slice for the checkpoint
-			p.durations[p.prevCheck] = make([]time.Duration, 0, p.config.maxTicks)
+			p.durations[p.prevCheck] = make([]time.Duration, 0, p.env.config.maxTicks)
 			// store the order of the checkpoints
 			p.order = append(p.order, p.prevCheck)
 		}

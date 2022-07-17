@@ -119,13 +119,12 @@ func main() {
 	conn.SetReadLimit(1 << 32)
 
 	// set up the environment
-	config := &Config{}
-	env := Environment{
-		config:   config,
-		profiler: newProfiler(config),
-		bot:      newBot(config),
-	}
+	env := Environment{}
+	env.config = &Config{}
+	env.profiler = newProfiler(&env)
+	env.bot = newBot(&env)
 
+	// raw states will be sent on this channel
 	states := make(chan json.RawMessage)
 
 	// set up the signalr client

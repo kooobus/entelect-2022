@@ -16,9 +16,10 @@ type Action struct {
 }
 
 type Bot struct {
-	config *Config
-	id     string
-	pos    Position
+	env *Environment
+
+	id  string
+	pos Position
 
 	state *State
 	// already scouted towers
@@ -26,9 +27,9 @@ type Bot struct {
 }
 
 // returns a new bot to use
-func newBot(config *Config) *Bot {
+func newBot(env *Environment) *Bot {
 	return &Bot{
-		config:  config,
+		env:     env,
 		scouted: mapset.NewSet[string](),
 	}
 }
@@ -75,9 +76,9 @@ func (b *Bot) rscRequired(rounds int, rsc ResourceType, growth float64) int {
 	pop := float64(b.state.population)
 
 	// retrieve settings for the calculation
-	popChange := b.config.tiers[b.state.tier].popChange
-	consumption := b.config.consumption[rsc]
-	surplus := b.config.surplus[rsc]
+	popChange := b.env.config.tiers[b.state.tier].popChange
+	consumption := b.env.config.consumption[rsc]
+	surplus := b.env.config.surplus[rsc]
 
 	// calculate population multiplier needed to achieve target growth
 	popMul := (growth-popChange.min)/(popChange.max-popChange.min) - 0.5
@@ -110,7 +111,7 @@ func (b *Bot) rscRequired(rounds int, rsc ResourceType, growth float64) int {
 func (b *Bot) avgReward(rsc ResourceType) float64 {
 	// campfire reward is always constant
 	if rsc == Heat {
-		return float64(b.config.campfire.reward) / float64(b.config.campfire.workTime+1)
+		return float64(b.env.config.campfire.reward) / float64(b.env.config.campfire.workTime+1)
 	}
 
 	// calculate the mean reward for the current top 3 nodes
@@ -249,12 +250,12 @@ func (b *Bot) getActions() []Action {
 	// calculates how much wood is needed to generate the specified amount of
 	// heat
 	woodRequired := func(heat int) int {
-		return heat*b.config.campfire.wood/b.config.campfire.reward + 1
+		return heat*b.env.config.campfire.wood/b.env.config.campfire.reward + 1
 	}
 
-	tier := b.config.tiers[b.state.tier]
+	tier := b.env.config.tiers[b.state.tier]
 	// ticks left for this round
-	roundTicks := b.config.cycle - ((b.state.tick + 1) % b.config.cycle)
+	roundTicks := b.env.config.cycle - ((b.state.tick + 1) % b.env.config.cycle)
 
 	// PRIORITY 1: essential gathering
 
@@ -273,7 +274,7 @@ func (b *Bot) getActions() []Action {
 	minUnits := b.unitsRequired(minConsume, roundTicks)
 
 	// limit campers by available wood
-	if max := b.state.rsc[Wood] / b.config.campfire.wood; max < minUnits[Heat] {
+	if max := b.state.rsc[Wood] / b.env.config.campfire.wood; max < minUnits[Heat] {
 		minUnits[Heat] = max
 	}
 
