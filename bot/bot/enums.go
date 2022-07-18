@@ -46,6 +46,9 @@ const (
 	Heat  ResourceType = 5
 )
 
+var RESOURCES = []ResourceType{Wood, Food, Stone, Gold, Heat}
+var RESOURCES_STR = []string{"WOOD", "FOOD", "STONE", "GOLD", "HEAT"}
+
 type BuildingType int
 
 const (

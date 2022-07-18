@@ -73,7 +73,7 @@ func (p *Profiler) printStats() {
 
 	log.Debugf("profiling data:")
 
-	const tbl = "%-25v[%-10v%-10v%-10v]"
+	const tbl = "%-25v[%-13v%-13v%-13v]"
 
 	// individual checkpoints
 	for _, check := range p.order {

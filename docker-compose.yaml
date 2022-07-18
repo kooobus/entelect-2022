@@ -28,8 +28,10 @@ services:
 
     volumes:
       - ./bot:/usr/src/app
+      - ./trackers:/usr/src/trackers
 
     environment:
       RUNNER_IPV4: 'runner'
       BUILD: 'latest'
       LOGLEVEL: 'DEBUG'
+      TRACKERS: '../../trackers'

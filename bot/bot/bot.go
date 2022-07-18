@@ -1,9 +1,13 @@
 package main
 
 import (
+	"fmt"
 	"math"
+	"os"
+	"time"
 
 	mapset "github.com/deckarep/golang-set/v2"
+	log "github.com/sirupsen/logrus"
 )
 
 // used in campfire actions
@@ -21,6 +25,10 @@ type Bot struct {
 	id  string
 	pos Position
 
+	trackers struct {
+		rsc *Tracker[ResourceType, int]
+	}
+
 	state *State
 	// already scouted towers
 	scouted mapset.Set[string]
@@ -28,10 +36,33 @@ type Bot struct {
 
 // returns a new bot to use
 func newBot(env *Environment) *Bot {
-	return &Bot{
+	bot := &Bot{
 		env:     env,
 		scouted: mapset.NewSet[string](),
 	}
+
+	bot.trackers.rsc = newTracker[ResourceType, int](env, RESOURCES, RESOURCES_STR)
+
+	return bot
+}
+
+func (b *Bot) exportTrackers() {
+	// read the main export directory from the env variables
+	dir := os.Getenv("TRACKERS")
+	if dir == "" {
+		// if TRACKERS is not defined, don't export anything
+		return
+	}
+
+	// create the trackers directory
+	dir = fmt.Sprintf("%v/%v-%v", dir, time.Now().Format("02-01-15-04"), b.id)
+	if err := os.MkdirAll(dir, os.ModePerm); err != nil {
+		log.Warningf("unable to create trackers dir, not exporting")
+		return
+	}
+
+	// export all the trackers
+	b.trackers.rsc.export(dir + "/rsc")
 }
 
 func (b *Bot) updateState(s *State) {
@@ -177,6 +208,9 @@ func (b *Bot) getActions() []Action {
 	if available < 0 {
 		available = 0
 	}
+
+	// track various state attributes
+	b.trackers.rsc.addRow(b.state.rsc)
 
 	// queues an action on the todo list and updates available units
 	addAction := func(action Action) {

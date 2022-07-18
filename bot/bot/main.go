@@ -219,6 +219,8 @@ func main() {
 
 	// print profiling stats
 	env.profiler.printStats()
+	// export tracking data
+	env.bot.exportTrackers()
 
 	log.Info("finished playing, have a nice day")
 }
