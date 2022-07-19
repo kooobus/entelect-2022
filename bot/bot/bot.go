@@ -26,7 +26,9 @@ type Bot struct {
 	pos Position
 
 	trackers struct {
-		rsc *Tracker[ResourceType, int]
+		rsc        *Tracker[ResourceType, int]
+		minRsc     *Tracker[ResourceType, int]
+		population *Tracker[string, int]
 	}
 
 	state *State
@@ -41,7 +43,13 @@ func newBot(env *Environment) *Bot {
 		scouted: mapset.NewSet[string](),
 	}
 
+	// current resources
 	bot.trackers.rsc = newTracker[ResourceType, int](env, RESOURCES, RESOURCES_STR)
+	// calculated minimum resources
+	bot.trackers.minRsc = newTracker[ResourceType, int](env, RESOURCES, RESOURCES_STR)
+	// population characteristics
+	pop := []string{"POPULATION", "AVAILABLE", "POST_AVAILABLE"}
+	bot.trackers.population = newTracker[string, int](env, pop, pop)
 
 	return bot
 }
@@ -63,6 +71,8 @@ func (b *Bot) exportTrackers() {
 
 	// export all the trackers
 	b.trackers.rsc.export(dir + "/rsc")
+	b.trackers.minRsc.export(dir + "/min-rsc")
+	b.trackers.population.export(dir + "/population")
 }
 
 func (b *Bot) updateState(s *State) {
@@ -199,6 +209,23 @@ func (b *Bot) unitsRequired(targets map[ResourceType]int, ticks int) map[Resourc
 	return units
 }
 
+// calculates how much rounds are left until we reach the next pop tier,
+// assuming maximum growth each round
+func (b *Bot) roundsUntilNextTier() int {
+	pop := b.state.population
+	tier := b.env.config.tiers[b.state.tier]
+
+	// starting rounds at -1 so that if we reach the next tier in this rounds
+	// we return 0
+	rounds := -1
+	for pop < tier.maxPop {
+		pop += int(math.Ceil(float64(pop) * tier.popChange.max))
+		rounds += 1
+	}
+
+	return rounds
+}
+
 func (b *Bot) getActions() []Action {
 	// queued actions are stored here
 	todo := make([]Action, 0)
@@ -288,10 +315,14 @@ func (b *Bot) getActions() []Action {
 	}
 
 	tier := b.env.config.tiers[b.state.tier]
+	nextTier := b.env.config.tiers[b.state.tier+1]
+
 	// ticks left for this round
 	roundTicks := b.env.config.cycle - ((b.state.tick + 1) % b.env.config.cycle)
+	tierTicks := (b.roundsUntilNextTier() * b.env.config.cycle) + roundTicks
 
 	// PRIORITY 1: essential gathering
+	b.env.profiler.check("bot:min-rsc")
 
 	// calculate min resources needed to sustain consumption
 	// number of rounds which should be sustainable
@@ -304,8 +335,29 @@ func (b *Bot) getActions() []Action {
 	minConsume[Heat] = b.rscRequired(rscBuffer, Heat, growth)
 	minConsume[Wood] = woodRequired(minConsume[Heat])
 
-	// calculate min units needed to reach min consume targets
+	// set the minimum resources to reach the next tier
+	minTier := make(map[ResourceType]int)
+	minTier[Stone] = nextTier.rsc[Stone].min
+	minTier[Gold] = nextTier.rsc[Gold].min
+
+	// put in some margin for error for the min tier calculations
+	for k := range minTier {
+		minTier[k] = int(float64(minTier[k]) * 1.5)
+	}
+
+	// merge minConsume and minTier for tracking
+	minRsc := minConsume
+	for k := range minTier {
+		minRsc[k] = minTier[k]
+	}
+
+	b.trackers.minRsc.addRow(minRsc)
+
+	// calculate min units needed to reach min targets
 	minUnits := b.unitsRequired(minConsume, roundTicks)
+	for k, v := range b.unitsRequired(minTier, tierTicks) {
+		minUnits[k] = v
+	}
 
 	// limit campers by available wood
 	if max := b.state.rsc[Wood] / b.env.config.campfire.wood; max < minUnits[Heat] {
@@ -317,11 +369,8 @@ func (b *Bot) getActions() []Action {
 		gatherResource(rsc, needed)
 	}
 
-	// set the minimum resources to reach the next tier
-	// minTier[Stone] = nextTier.rsc[Stone].min
-	// minTier[Gold] = nextTier.rsc[Gold].min
-
 	// PRIORITY 2: scouting
+	b.env.profiler.check("bot:scouting")
 	for tower, ok := b.nextTower(); (available > 0) && ok; tower, ok = b.nextTower() {
 		addAction(Action{
 			Type:   Scout,
@@ -331,6 +380,13 @@ func (b *Bot) getActions() []Action {
 
 		b.scouted.Add(tower)
 	}
+
+	// track population
+	b.trackers.population.addRow(map[string]int{
+		"POPULATION":     b.state.population,
+		"AVAILABLE":      b.state.availableUnits,
+		"POST_AVAILABLE": available,
+	})
 
 	return todo
 }
