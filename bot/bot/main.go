@@ -188,7 +188,7 @@ func main() {
 					// count number of each type of action
 					count := make(map[string]int)
 					for _, action := range actions {
-						count[actionToStr(action.Type)] += action.Units
+						count[action.Type.String()] += action.Units
 					}
 
 					log.Debugf("t%v: sending %v", state.tick, fmt.Sprintf("%v", count)[3:])

@@ -13,27 +13,30 @@ const (
 	BuildLumberMill   ActionType = 8
 )
 
-func actionToStr(atype ActionType) string {
-	switch atype {
-	case Scout:
-		return "SCOUT"
-	case Mine:
-		return "MINE"
-	case Farm:
-		return "FARM"
-	case Lumber:
-		return "LUMBER"
-	case StartCampfire:
-		return "CAMPFIRE"
-	case BuildQuarry:
-		return "QUARRY"
-	case BuildFarmersGuild:
-		return "FARMERS_GUILD"
-	case BuildLumberMill:
-		return "LUMBER_MILL"
-	}
+var ACTIONS = []ActionType{
+	Scout,
+	Mine,
+	Farm,
+	Lumber,
+	StartCampfire,
+	BuildQuarry,
+	BuildFarmersGuild,
+	BuildLumberMill,
+}
 
-	return ""
+var ACTIONS_STR = []string{
+	"SCOUT",
+	"MINE",
+	"FARM",
+	"LUMBER",
+	"CAMPFIRE",
+	"QUARRY",
+	"FARMERS_GUILD",
+	"LUMBER_MILL",
+}
+
+func (a ActionType) String() string {
+	return ACTIONS_STR[int(a)-1]
 }
 
 type ResourceType int
@@ -46,8 +49,25 @@ const (
 	Heat  ResourceType = 5
 )
 
-var RESOURCES = []ResourceType{Wood, Food, Stone, Gold, Heat}
-var RESOURCES_STR = []string{"WOOD", "FOOD", "STONE", "GOLD", "HEAT"}
+var RESOURCES = []ResourceType{
+	Wood,
+	Food,
+	Stone,
+	Gold,
+	Heat,
+}
+
+var RESOURCES_STR = []string{
+	"WOOD",
+	"FOOD",
+	"STONE",
+	"GOLD",
+	"HEAT",
+}
+
+func (r ResourceType) String() string {
+	return RESOURCES_STR[int(r)-1]
+}
 
 type BuildingType int
 
