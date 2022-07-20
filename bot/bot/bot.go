@@ -28,6 +28,7 @@ type Bot struct {
 	trackers struct {
 		rsc        *Tracker[ResourceType, int]
 		minRsc     *Tracker[ResourceType, int]
+		pendingRsc *Tracker[ResourceType, float64]
 		population *Tracker[string, int]
 	}
 
@@ -47,6 +48,7 @@ func newBot(env *Environment) *Bot {
 	bot.trackers.rsc = newTracker[ResourceType, int](env, RESOURCES, RESOURCES_STR)
 	// calculated minimum resources
 	bot.trackers.minRsc = newTracker[ResourceType, int](env, RESOURCES, RESOURCES_STR)
+	bot.trackers.pendingRsc = newTracker[ResourceType, float64](env, RESOURCES, RESOURCES_STR)
 	// population characteristics
 	pop := []string{"POPULATION", "AVAILABLE", "POST_AVAILABLE"}
 	bot.trackers.population = newTracker[string, int](env, pop, pop)
@@ -72,6 +74,7 @@ func (b *Bot) exportTrackers() {
 	// export all the trackers
 	b.trackers.rsc.export(dir + "/rsc")
 	b.trackers.minRsc.export(dir + "/min-rsc")
+	b.trackers.pendingRsc.export(dir + "/pending-rsc")
 	b.trackers.population.export(dir + "/population")
 }
 
@@ -128,6 +131,7 @@ func (b *Bot) rscRequired(rounds int, rsc ResourceType, growth float64) int {
 	for i := 0; i < rounds; i++ {
 		// add consumption
 		needed += math.Ceil(pop * consumption)
+
 		// increase population by target growth
 		if i < rounds-1 {
 			pop += math.Ceil(pop * growth)
@@ -352,6 +356,7 @@ func (b *Bot) getActions() []Action {
 	}
 
 	b.trackers.minRsc.addRow(minRsc)
+	b.trackers.pendingRsc.addRow(b.state.pendingRsc)
 
 	// calculate min units needed to reach min targets
 	minUnits := b.unitsRequired(minConsume, roundTicks)
