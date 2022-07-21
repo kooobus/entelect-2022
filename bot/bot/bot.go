@@ -337,7 +337,14 @@ func (b *Bot) getActions() []Action {
 	minConsume := make(map[ResourceType]int)
 	minConsume[Food] = b.rscRequired(rscBuffer, Food, growth)
 	minConsume[Heat] = b.rscRequired(rscBuffer, Heat, growth)
-	minConsume[Wood] = woodRequired(minConsume[Heat])
+
+	// heat compensation - boosts min wood requirement early-cycle so that wood
+	// gathering is more stable
+	heatComp := b.env.config.consumption[Heat] * float64(b.state.population)
+	heatComp *= 1.0 + math.Pow(growth, float64(rscBuffer - 1))
+	heatComp *= float64(roundTicks) / float64(b.env.config.cycle)
+
+	minConsume[Wood] = woodRequired(minConsume[Heat] + int(math.Ceil(heatComp)))
 
 	// set the minimum resources to reach the next tier
 	minTier := make(map[ResourceType]int)
