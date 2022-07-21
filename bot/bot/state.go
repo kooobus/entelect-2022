@@ -22,7 +22,6 @@ func (p *Position) distance(other Position) int {
 }
 
 type ScoutTower struct {
-	id  string
 	pos Position
 }
 
@@ -119,7 +118,7 @@ type State struct {
 	// state tick
 	tick int
 	// scout towers
-	scoutTowers []ScoutTower
+	scoutTowers map[string]ScoutTower
 	// resource nodes
 	resources map[string]*ResourceNode
 	// resource positions for territory calculations
@@ -127,7 +126,7 @@ type State struct {
 	// resources ordered by their reward per ticks
 	rscOrdering map[ResourceType][]string
 	// available nodes
-	available map[Position]string
+	available map[string]Position
 	// already claimed territory (all bots)
 	claimed mapset.Set[Position]
 	// unclaimed positions (entire map)
@@ -171,11 +170,10 @@ func parseState(env *Environment, rawState json.RawMessage) State {
 	// scout towers
 	env.profiler.check("state:towers")
 	towers := world.Get("scoutTowers").Array()
-	s.scoutTowers = make([]ScoutTower, len(towers))
+	s.scoutTowers = make(map[string]ScoutTower, len(towers))
 
-	for i, tower := range towers {
-		s.scoutTowers[i] = ScoutTower{
-			id: tower.Get("id").String(),
+	for _, tower := range towers {
+		s.scoutTowers[tower.Get("id").String()] = ScoutTower{
 			pos: Position{
 				x: int(tower.Get("position.x").Int()),
 				y: int(tower.Get("position.y").Int()),
@@ -219,14 +217,12 @@ func parseState(env *Environment, rawState json.RawMessage) State {
 
 	// available nodes
 	env.profiler.check("state:available")
-	s.available = make(map[Position]string)
+	s.available = make(map[string]Position)
 	for _, node := range world.Get("availableNodes").Array() {
-		pos := Position{
+		s.available[node.Get("id").String()] = Position{
 			x: int(node.Get("position.x").Int()),
 			y: int(node.Get("position.y").Int()),
 		}
-
-		s.available[pos] = node.Get("id").String()
 	}
 
 	// iterate through all the bot states and parse the relevant bits

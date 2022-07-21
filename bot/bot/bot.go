@@ -1,6 +1,7 @@
 package main
 
 import (
+	"container/heap"
 	"fmt"
 	"math"
 	"os"
@@ -19,6 +20,33 @@ type Action struct {
 	Units  int        `json:"units"`
 }
 
+// a tracked instance of a specific action category currently being executed
+type TrackedActionCategory struct {
+	category ActionCategory
+	units    int
+	endTick  int
+}
+
+// implements the interface required for heap.Interfacace and sort.Interface
+type CategoryQueue []TrackedActionCategory
+
+// implement sort.Interface (length, comparison and swap)
+func (q CategoryQueue) Len() int           { return len(q) }
+func (q CategoryQueue) Less(i, j int) bool { return q[i].endTick < q[j].endTick }
+func (q CategoryQueue) Swap(i, j int)      { q[i], q[j] = q[j], q[i] }
+
+// push an item to the last position on the list
+func (q *CategoryQueue) Push(x any) { *q = append(*q, x.(TrackedActionCategory)) }
+
+// pop and return the last element of the list
+func (q *CategoryQueue) Pop() any {
+	old := *q
+	n := len(old)
+	x := old[n-1]
+	*q = old[:n-1]
+	return x
+}
+
 type Bot struct {
 	env *Environment
 
@@ -31,18 +59,24 @@ type Bot struct {
 		pendingRsc *Tracker[ResourceType, float64]
 		population *Tracker[string, int]
 		actions    *Tracker[ActionType, int]
+		categories *Tracker[ActionCategory, int]
 	}
 
 	state *State
 	// already scouted towers
 	scouted mapset.Set[string]
+	// min-heap of tracked action categories
+	catQueue CategoryQueue
+	// counts of each type of category currently being executed
+	categories map[ActionCategory]int
 }
 
 // returns a new bot to use
 func newBot(env *Environment) *Bot {
 	bot := &Bot{
-		env:     env,
-		scouted: mapset.NewSet[string](),
+		env:        env,
+		scouted:    mapset.NewSet[string](),
+		categories: make(map[ActionCategory]int),
 	}
 
 	// current resources
@@ -55,6 +89,8 @@ func newBot(env *Environment) *Bot {
 	bot.trackers.population = newTracker[string, int](env, pop, pop)
 	// executing actions
 	bot.trackers.actions = newTracker[ActionType, int](env, ACTIONS, ACTIONS_STR)
+	// action categories
+	bot.trackers.categories = newTracker[ActionCategory, int](env, CATEGORIES, CATEGORIES_STR)
 
 	return bot
 }
@@ -80,21 +116,30 @@ func (b *Bot) exportTrackers() {
 	b.trackers.pendingRsc.export(dir + "/pending-rsc")
 	b.trackers.population.export(dir + "/population")
 	b.trackers.actions.export(dir + "/actions")
+	b.trackers.categories.export(dir + "/categories")
 }
 
 func (b *Bot) updateState(s *State) {
 	b.state = s
-	// TODO action tracking
-	// TODO pending resource calculation
+
+	// remove tracked actions that are finished
+	for (len(b.catQueue) > 0) && b.catQueue[0].endTick <= s.tick {
+		heap.Pop(&b.catQueue)
+	}
+
+	b.categories = make(map[ActionCategory]int)
+	for _, action := range b.catQueue {
+		b.categories[action.category] += action.units
+	}
 }
 
 // returns the id of the next closest unscouted tower
 func (b *Bot) nextTower() (string, bool) {
 	// get all the towers that we haven't scouted yet
-	towers := make([]ScoutTower, 0)
-	for _, tower := range b.state.scoutTowers {
-		if !b.scouted.Contains(tower.id) {
-			towers = append(towers, tower)
+	towers := make([]string, 0)
+	for id := range b.state.scoutTowers {
+		if !b.scouted.Contains(id) {
+			towers = append(towers, id)
 		}
 	}
 
@@ -104,17 +149,18 @@ func (b *Bot) nextTower() (string, bool) {
 	}
 
 	// find the closest tower
-	min := -1
+	min := ""
 	minDist := math.MaxInt
-	for i, tower := range towers {
+	for _, id := range towers {
+		tower := b.state.scoutTowers[id]
 		dist := tower.pos.distance(b.pos)
 		if dist < minDist {
-			min = i
+			min = id
 			minDist = dist
 		}
 	}
 
-	return towers[min].id, true
+	return min, true
 }
 
 // calculates the needed resources to sustain the given growth for the given
@@ -243,15 +289,37 @@ func (b *Bot) getActions() []Action {
 	if available < 0 {
 		available = 0
 	}
+	// currently active action category
+	category := Essential
 
 	// track various state attributes
 	b.trackers.rsc.addRow(b.state.rsc)
 	b.trackers.actions.addRow(b.state.actionCount)
+	b.trackers.categories.addRow(b.categories)
 
 	// queues an action on the todo list and updates available units
 	addAction := func(action Action) {
 		todo = append(todo, action)
 		available -= action.Units
+
+		// calculate the duration of the action
+		duration := 0
+		switch action.Type {
+		case Scout:
+			duration = b.pos.distance(b.state.scoutTowers[action.Target].pos)
+			duration += b.env.config.scoutTime + 1
+		case Mine, Farm, Lumber:
+			duration = b.state.resources[action.Target].duration
+		case StartCampfire:
+			duration = b.env.config.campfire.workTime + 1
+		}
+
+		// add the action to the category queue
+		heap.Push(&b.catQueue, TrackedActionCategory{
+			category: category,
+			units:    action.Units,
+			endTick:  b.state.tick + duration,
+		})
 	}
 
 	// distributes units to gather the given resource

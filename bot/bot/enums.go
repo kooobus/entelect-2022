@@ -77,3 +77,18 @@ const (
 	FarmersGuild BuildingType = 7
 	LumberMill   BuildingType = 8
 )
+
+type ActionCategory int
+
+const (
+	Essential      ActionCategory = 1
+	Expansion      ActionCategory = 2
+	ExtraGathering ActionCategory = 3
+)
+
+var CATEGORIES = []ActionCategory{Essential, Expansion, ExtraGathering}
+var CATEGORIES_STR = []string{"ESSENTIAL", "EXPANSION", "EXTRA_GATHERING"}
+
+func (a ActionCategory) String() string {
+	return CATEGORIES_STR[int(a)-1]
+}
