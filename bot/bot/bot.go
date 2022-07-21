@@ -30,6 +30,7 @@ type Bot struct {
 		minRsc     *Tracker[ResourceType, int]
 		pendingRsc *Tracker[ResourceType, float64]
 		population *Tracker[string, int]
+		actions    *Tracker[ActionType, int]
 	}
 
 	state *State
@@ -52,6 +53,8 @@ func newBot(env *Environment) *Bot {
 	// population characteristics
 	pop := []string{"POPULATION", "AVAILABLE", "POST_AVAILABLE"}
 	bot.trackers.population = newTracker[string, int](env, pop, pop)
+	// executing actions
+	bot.trackers.actions = newTracker[ActionType, int](env, ACTIONS, ACTIONS_STR)
 
 	return bot
 }
@@ -76,6 +79,7 @@ func (b *Bot) exportTrackers() {
 	b.trackers.minRsc.export(dir + "/min-rsc")
 	b.trackers.pendingRsc.export(dir + "/pending-rsc")
 	b.trackers.population.export(dir + "/population")
+	b.trackers.actions.export(dir + "/actions")
 }
 
 func (b *Bot) updateState(s *State) {
@@ -242,6 +246,7 @@ func (b *Bot) getActions() []Action {
 
 	// track various state attributes
 	b.trackers.rsc.addRow(b.state.rsc)
+	b.trackers.actions.addRow(b.state.actionCount)
 
 	// queues an action on the todo list and updates available units
 	addAction := func(action Action) {
@@ -341,7 +346,7 @@ func (b *Bot) getActions() []Action {
 	// heat compensation - boosts min wood requirement early-cycle so that wood
 	// gathering is more stable
 	heatComp := b.env.config.consumption[Heat] * float64(b.state.population)
-	heatComp *= 1.0 + math.Pow(growth, float64(rscBuffer - 1))
+	heatComp *= 1.0 + math.Pow(growth, float64(rscBuffer-1))
 	heatComp *= float64(roundTicks) / float64(b.env.config.cycle)
 
 	minConsume[Wood] = woodRequired(minConsume[Heat] + int(math.Ceil(heatComp)))
