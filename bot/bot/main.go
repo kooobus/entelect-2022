@@ -26,7 +26,7 @@ type CommandPayload struct {
 type Receiver struct {
 	signalr.Hub
 
-	states chan json.RawMessage
+	states chan map[string]interface{}
 	env    *Environment
 }
 
@@ -41,7 +41,7 @@ func (r *Receiver) ReceiveConfigValues(rawConfig json.RawMessage) {
 	parseConfig(r.env.config, rawConfig)
 }
 
-func (r *Receiver) ReceiveBotState(rawState json.RawMessage) {
+func (r *Receiver) ReceiveBotState(rawState map[string]interface{}) {
 	r.states <- rawState
 }
 
@@ -125,7 +125,7 @@ func main() {
 	env.bot = newBot(&env)
 
 	// raw states will be sent on this channel
-	states := make(chan json.RawMessage)
+	states := make(chan map[string]interface{})
 
 	// set up the signalr client
 	receiver := Receiver{
@@ -170,7 +170,7 @@ func main() {
 	// flag keeping track of whether the game is still active
 	active := true
 	// raw state updates will be read into this
-	var rawState json.RawMessage
+	var rawState map[string]interface{}
 
 	for active {
 		select {
@@ -182,9 +182,12 @@ func main() {
 
 				// calculate actions to take
 				env.bot.updateState(&state)
-				if actions := env.bot.getActions(); len(actions) > 0 {
-					env.profiler.check("send")
+				actions := env.bot.getActions()
 
+				// indicate to the profiler the loop is done
+				env.profiler.done()
+
+				if len(actions) > 0 {
 					// count number of each type of action
 					count := make(map[string]int)
 					for _, action := range actions {
@@ -202,9 +205,6 @@ func main() {
 						log.Warningf("error sending action, error: %v", ir.Error)
 					}
 				}
-
-				// indicate to the profiler the loop is done
-				env.profiler.done()
 			}
 
 		case <-time.After(1 * time.Second):

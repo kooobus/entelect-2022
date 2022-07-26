@@ -1,12 +1,10 @@
 package main
 
 import (
-	"encoding/json"
 	"math"
 	"sort"
 
 	mapset "github.com/deckarep/golang-set/v2"
-	"github.com/tidwall/gjson"
 )
 
 type Position struct {
@@ -156,85 +154,104 @@ type State struct {
 	rscActionCount map[ResourceType]int
 }
 
-func parseState(env *Environment, rawState json.RawMessage) State {
-	s := State{}
+func parseState(env *Environment, rawState map[string]interface{}) State {
+	type umap = map[string]interface{}
+	type uarray = []interface{}
 
-	// parse the raw message as json
-	raw := gjson.ParseBytes(rawState)
-	world := raw.Get("world.map")
+	s := State{}
+	world := rawState["world"].(umap)
+	wmap := world["map"].(umap)
 
 	// meta info about the world
 	env.profiler.check("state:meta")
-	s.tick = int(raw.Get("world.currentTick").Int())
+	s.tick = int(world["currentTick"].(float64))
 
 	// scout towers
 	env.profiler.check("state:towers")
-	towers := world.Get("scoutTowers").Array()
-	s.scoutTowers = make(map[string]ScoutTower, len(towers))
+	towers := wmap["scoutTowers"].(uarray)
 
+	s.scoutTowers = make(map[string]ScoutTower, len(towers))
 	for _, tower := range towers {
-		s.scoutTowers[tower.Get("id").String()] = ScoutTower{
+		t := tower.(umap)
+		pos := t["position"].(umap)
+
+		s.scoutTowers[t["id"].(string)] = ScoutTower{
 			pos: Position{
-				x: int(tower.Get("position.x").Int()),
-				y: int(tower.Get("position.y").Int()),
+				x: int(pos["x"].(float64)),
+				y: int(pos["y"].(float64)),
 			},
 		}
 	}
 
 	// resource nodes
-	// TODO verify
 	env.profiler.check("state:resources")
-	s.resources = make(map[string]*ResourceNode)
+	resources := wmap["nodes"].(uarray)
+
+	s.resources = make(map[string]*ResourceNode, len(resources))
 	s.rscPositions = make(map[ResourceType]mapset.Set[Position])
 
 	for _, rsc := range []ResourceType{Wood} {
 		s.rscPositions[rsc] = mapset.NewSet[Position]()
 	}
 
-	for _, rsc := range world.Get("nodes").Array() {
-		rtype := ResourceType(rsc.Get("type").Int())
-		pos := Position{
-			x: int(rsc.Get("position.x").Int()),
-			y: int(rsc.Get("position.y").Int()),
+	for _, rawRsc := range resources {
+		rsc := rawRsc.(umap)
+		rtype := ResourceType(rsc["type"].(float64))
+
+		// node might not have regen rate and nil value is not an int so do
+		// safe type assert
+		regen, _ := rsc["regenerationRate"].(float64)
+
+		node := &ResourceNode{
+			rtype: rtype,
+			pos: Position{
+				x: int(rsc["position"].(umap)["x"].(float64)),
+				y: int(rsc["position"].(umap)["y"].(float64)),
+			},
+			amount:       int(rsc["amount"].(float64)),
+			maxUnits:     int(rsc["maxUnits"].(float64)),
+			currentUnits: int(rsc["currentUnits"].(float64)),
+			reward:       int(rsc["reward"].(float64)),
+			workTime:     int(rsc["workTime"].(float64)),
+			regenRate:    int(regen),
 		}
 
-		s.resources[rsc.Get("id").String()] = &ResourceNode{
-			rtype:        rtype,
-			pos:          pos,
-			amount:       int(rsc.Get("amount").Int()),
-			maxUnits:     int(rsc.Get("maxUnits").Int()),
-			currentUnits: int(rsc.Get("currentUnits").Int()),
-			reward:       int(rsc.Get("reward").Int()),
-			workTime:     int(rsc.Get("workTime").Int()),
-			regenRate:    int(rsc.Get("regenerationRate").Int()),
-		}
+		s.resources[rsc["id"].(string)] = node
 
 		// if tracking this resource type's positions, add it
 		if val, ok := s.rscPositions[rtype]; ok {
-			val.Add(pos)
+			val.Add(node.pos)
 		}
 	}
 
 	// available nodes
 	env.profiler.check("state:available")
-	s.available = make(map[string]Position)
-	for _, node := range world.Get("availableNodes").Array() {
-		s.available[node.Get("id").String()] = Position{
-			x: int(node.Get("position.x").Int()),
-			y: int(node.Get("position.y").Int()),
+	available := wmap["availableNodes"].(uarray)
+	s.available = make(map[string]Position, len(available))
+
+	for _, n := range available {
+		node := n.(umap)
+		pos := node["position"].(umap)
+		s.available[node["id"].(string)] = Position{
+			x: int(pos["x"].(float64)),
+			y: int(pos["y"].(float64)),
 		}
 	}
 
 	// iterate through all the bot states and parse the relevant bits
 	env.profiler.check("state:bot")
 	s.claimed = mapset.NewSet[Position]()
-	for _, rawBot := range raw.Get("bots").Array() {
+
+	for _, _rawBot := range rawState["bots"].(uarray) {
+		rawBot := _rawBot.(umap)
+
 		// convert bot's territory to set
 		territory := mapset.NewSet[Position]()
-		for _, pos := range rawBot.Get("territory").Array() {
+
+		for _, pos := range rawBot["territory"].(uarray) {
 			territory.Add(Position{
-				x: int(pos.Get("x").Int()),
-				y: int(pos.Get("y").Int()),
+				x: int(pos.(umap)["x"].(float64)),
+				y: int(pos.(umap)["y"].(float64)),
 			})
 		}
 
@@ -242,47 +259,51 @@ func parseState(env *Environment, rawState json.RawMessage) State {
 		s.claimed = s.claimed.Union(territory)
 
 		// rest of the stuff is for this bot only
-		if rawBot.Get("id").String() != env.bot.id {
+		if rawBot["id"].(string) != env.bot.id {
 			continue
 		}
 
 		// check if the bot's position has been set yet
 		if env.bot.pos == (Position{}) {
+			pos := rawBot["baseLocation"].(umap)
 			env.bot.pos = Position{
-				x: int(rawBot.Get("baseLocation.x").Int()),
-				y: int(rawBot.Get("baseLocation.y").Int()),
+				x: int(pos["x"].(float64)),
+				y: int(pos["y"].(float64)),
 			}
 		}
 
 		// parse various basic attrs of bot's state
-		s.tier = int(rawBot.Get("currentTierLevel").Int())
-		s.population = int(rawBot.Get("population").Int())
-		s.availableUnits = int(rawBot.Get("availableUnits").Int())
+		s.tier = int(rawBot["currentTierLevel"].(float64))
+		s.population = int(rawBot["population"].(float64))
+		s.availableUnits = int(rawBot["availableUnits"].(float64))
 		s.territory = territory
 
+		// available resources
 		s.rsc = make(map[ResourceType]int)
 		for _, r := range []string{"wood", "food", "stone", "gold", "heat"} {
-			s.rsc[strToResource[r]] = int(rawBot.Get(r).Int())
+			s.rsc[strToResource[r]] = int(rawBot[r].(float64))
 		}
 
 		// count each type of building
 		s.bldCount = make(map[BuildingType]int)
-		for _, b := range rawBot.Get("buildings").Array() {
-			s.bldCount[BuildingType(b.Get("type").Int())]++
+		for _, b := range rawBot["buildings"].(uarray) {
+			s.bldCount[BuildingType(b.(umap)["type"].(float64))]++
 		}
 
 		// parse the currently pending actions
-		pending := rawBot.Get("actions").Array()
+		pending := rawBot["actions"].(uarray)
 		s.pending = make([]PendingAction, len(pending))
 		s.actionCount = make(map[ActionType]int)
 		s.rscActionCount = make(map[ResourceType]int)
 
-		for i, rawAction := range pending {
+		for i, _rawAction := range pending {
+			rawAction := _rawAction.(umap)
+
 			action := PendingAction{
-				atype:     ActionType(rawAction.Get("actionType").Int()),
-				target:    rawAction.Get("targetNodeId").String(),
-				startTick: int(rawAction.Get("tickReceived").Int()),
-				units:     int(rawAction.Get("numberOfUnits").Int()),
+				atype:     ActionType(rawAction["actionType"].(float64)),
+				target:    rawAction["targetNodeId"].(string),
+				startTick: int(rawAction["tickReceived"].(float64)),
+				units:     int(rawAction["numberOfUnits"].(float64)),
 			}
 
 			// update the action count
@@ -324,14 +345,13 @@ func parseState(env *Environment, rawState json.RawMessage) State {
 	}
 
 	// sort each resource type by their reward per tick values
-	// TODO verify
 	env.profiler.check("state:resources:order")
 	rscNodeTypes := []ResourceType{Food, Wood, Stone, Gold}
 
 	// sort the resources into their different types
 	s.rscOrdering = make(map[ResourceType][]string)
 	for _, rsc := range rscNodeTypes {
-		s.rscOrdering[rsc] = make([]string, 0)
+		s.rscOrdering[rsc] = make([]string, 0, len(s.resources))
 	}
 
 	for id, rsc := range s.resources {
