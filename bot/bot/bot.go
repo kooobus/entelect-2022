@@ -57,6 +57,7 @@ type Bot struct {
 		rsc        *Tracker[ResourceType, int]
 		minRsc     *Tracker[ResourceType, int]
 		pendingRsc *Tracker[ResourceType, float64]
+		remainRsc  *Tracker[ResourceType, int]
 		population *Tracker[string, int]
 		actions    *Tracker[ActionType, int]
 		categories *Tracker[ActionCategory, int]
@@ -84,6 +85,7 @@ func newBot(env *Environment) *Bot {
 	// calculated minimum resources
 	bot.trackers.minRsc = newTracker[ResourceType, int](env, RESOURCES, RESOURCES_STR)
 	bot.trackers.pendingRsc = newTracker[ResourceType, float64](env, RESOURCES, RESOURCES_STR)
+	bot.trackers.remainRsc = newTracker[ResourceType, int](env, RESOURCES, RESOURCES_STR)
 	// population characteristics
 	pop := []string{"POPULATION", "AVAILABLE", "POST_AVAILABLE"}
 	bot.trackers.population = newTracker[string, int](env, pop, pop)
@@ -114,6 +116,7 @@ func (b *Bot) exportTrackers() {
 	b.trackers.rsc.export(dir + "/rsc")
 	b.trackers.minRsc.export(dir + "/min-rsc")
 	b.trackers.pendingRsc.export(dir + "/pending-rsc")
+	b.trackers.remainRsc.export(dir + "/remaining-rsc")
 	b.trackers.population.export(dir + "/population")
 	b.trackers.actions.export(dir + "/actions")
 	b.trackers.categories.export(dir + "/categories")
@@ -283,7 +286,8 @@ func (b *Bot) roundsUntilNextTier() int {
 
 // calculates approximately how much non-regen resources are left on the map in
 // the bot's territory
-func (b *Bot) calcRscLeft() map[ResourceType]int {
+// TODO use rolling minimum
+func (b *Bot) calcRemainingRsc() map[ResourceType]int {
 	left := make(map[ResourceType]int)
 
 	for _, rsc := range b.state.resources {
@@ -504,6 +508,8 @@ func (b *Bot) getActions() []Action {
 	}
 
 	// cap non-essential units
+	// NOTE multiplication factor here is the maximum fraction of units that
+	// can be allocated to non-essential actions
 	unitBudget := int(float64(b.state.population) * 0.7)
 	for cat, units := range b.categories {
 		if cat == Essential {
@@ -523,8 +529,34 @@ func (b *Bot) getActions() []Action {
 	}
 
 	// calculate how much non-regen resources are left on the map
-	b.env.profiler.check("bot:rsc-left")
-	_ = b.calcRscLeft()
+	b.env.profiler.check("bot:remaining-rsc")
+	remainRsc := b.calcRemainingRsc()
+
+	b.trackers.remainRsc.addRow(remainRsc)
+
+	// calculate a final budget for the bot's non-essential spending
+	budget := make(map[ResourceType]int)
+	// tier 6 is the maximum reachable tier with the current config
+	targetTier := b.env.config.tiers[6]
+
+	for rtype, rsc := range targetTier.rsc {
+		// NOTE the factor of 2 acts as a margin of error
+		b := remainRsc[rtype] + b.state.rsc[rtype] - (2 * rsc.min)
+		if b < 0 {
+			b = 0
+		}
+
+		budget[rtype] = b
+	}
+
+	// TODO
+	category = Expansion
+	b.env.profiler.check("bot:expansion")
+
+	// PRIORITY 4: extra resource gathering
+	// TODO
+	category = ExtraGathering
+	b.env.profiler.check("bot:extra-gathering")
 
 	// track population
 	b.trackers.population.addRow(map[string]int{
