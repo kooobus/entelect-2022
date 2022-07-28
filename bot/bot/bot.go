@@ -12,7 +12,7 @@ import (
 )
 
 // used in campfire actions
-const empty_uuid = "00000000-0000-0000-0000-000000000000"
+const emptyUUID = "00000000-0000-0000-0000-000000000000"
 
 type Action struct {
 	Type   ActionType `json:"type"`
@@ -127,6 +127,7 @@ func (b *Bot) updateState(s *State) {
 		heap.Pop(&b.catQueue)
 	}
 
+	// calculate the units in each category
 	b.categories = make(map[ActionCategory]int)
 	for _, action := range b.catQueue {
 		b.categories[action.category] += action.units
@@ -280,6 +281,42 @@ func (b *Bot) roundsUntilNextTier() int {
 	return rounds
 }
 
+// calculates approximately how much non-regen resources are left on the map in
+// the bot's territory
+func (b *Bot) calcRscLeft() map[ResourceType]int {
+	left := make(map[ResourceType]int)
+
+	for _, rsc := range b.state.resources {
+		size := b.env.config.regionSize
+
+		// these resources are considered rare and might not be found inside
+		// the bot's region, so use an extended region size for them
+		if rsc.rtype == Gold || rsc.rtype == Stone {
+			size *= 2
+		}
+
+		pos := &rsc.pos
+
+		xmin := b.pos.x - size
+		xmax := b.pos.x + size
+
+		ymin := b.pos.y - size
+		ymax := b.pos.y + size
+
+		// check if the resource is inside our region
+		if pos.x >= xmin && pos.x <= xmax && pos.y >= ymin && pos.y <= ymax {
+			// calculate how much of the resource is left
+			// NOTE being conservative and ignoring the fact that other bots
+			// might have a lower reward for resources inside our territory
+			if amount := rsc.amount - (rsc.reward * rsc.currentUnits); amount > 0 {
+				left[rsc.rtype] += amount
+			}
+		}
+	}
+
+	return left
+}
+
 func (b *Bot) getActions() []Action {
 	// queued actions are stored here
 	todo := make([]Action, 0)
@@ -339,7 +376,7 @@ func (b *Bot) getActions() []Action {
 		if rsc == Heat {
 			addAction(Action{
 				Type:   StartCampfire,
-				Target: empty_uuid,
+				Target: emptyUUID,
 				Units:  units,
 			})
 		} else {
@@ -465,6 +502,29 @@ func (b *Bot) getActions() []Action {
 
 		b.scouted.Add(tower)
 	}
+
+	// cap non-essential units
+	unitBudget := int(float64(b.state.population) * 0.7)
+	for cat, units := range b.categories {
+		if cat == Essential {
+			continue
+		}
+
+		unitBudget -= units
+
+		if unitBudget <= 0 {
+			unitBudget = 0
+			break
+		}
+	}
+
+	if unitBudget < available {
+		available = unitBudget
+	}
+
+	// calculate how much non-regen resources are left on the map
+	b.env.profiler.check("bot:rsc-left")
+	_ = b.calcRscLeft()
 
 	// track population
 	b.trackers.population.addRow(map[string]int{

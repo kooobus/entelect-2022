@@ -42,6 +42,7 @@ func (r *Receiver) ReceiveConfigValues(rawConfig json.RawMessage) {
 }
 
 func (r *Receiver) ReceiveBotState(rawState map[string]interface{}) {
+	// TODO profile unmarshalling of json
 	r.states <- rawState
 }
 
