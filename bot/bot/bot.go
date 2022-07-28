@@ -7,7 +7,6 @@ import (
 	"os"
 	"time"
 
-	mapset "github.com/deckarep/golang-set/v2"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -64,8 +63,6 @@ type Bot struct {
 	}
 
 	state *State
-	// already scouted towers
-	scouted mapset.Set[string]
 	// min-heap of tracked action categories
 	catQueue CategoryQueue
 	// counts of each type of category currently being executed
@@ -76,7 +73,6 @@ type Bot struct {
 func newBot(env *Environment) *Bot {
 	bot := &Bot{
 		env:        env,
-		scouted:    mapset.NewSet[string](),
 		categories: make(map[ActionCategory]int),
 	}
 
@@ -138,13 +134,43 @@ func (b *Bot) updateState(s *State) {
 }
 
 // returns the id of the next closest unscouted tower
-func (b *Bot) nextTower() (string, bool) {
+func (b *Bot) nextTower(done []string) (string, bool) {
 	// get all the towers that we haven't scouted yet
 	towers := make([]string, 0)
-	for id := range b.state.scoutTowers {
-		if !b.scouted.Contains(id) {
-			towers = append(towers, id)
+	for id, tower := range b.state.scoutTowers {
+		if tower.scouted {
+			continue
 		}
+
+		// check if we haven't already marked this tower for scouting in this
+		// tick
+		found := false
+		for _, target := range done {
+			if target == id {
+				found = true
+				break
+			}
+		}
+
+		if found {
+			continue
+		}
+
+		// check if there isn't already a pending action to scout this tower
+		found = false
+		for _, action := range b.state.pending {
+			if action.target == id {
+				found = true
+				break
+			}
+		}
+
+		if found {
+			continue
+		}
+
+		// tower hasn't been scouted or marked for scouting, add it to the list
+		towers = append(towers, id)
 	}
 
 	// if there are no towers left, return
@@ -497,14 +523,18 @@ func (b *Bot) getActions() []Action {
 
 	// PRIORITY 2: scouting
 	b.env.profiler.check("bot:scouting")
-	for tower, ok := b.nextTower(); (available > 0) && ok; tower, ok = b.nextTower() {
-		addAction(Action{
-			Type:   Scout,
-			Target: tower,
-			Units:  1,
-		})
+	for done := make([]string, 0); available > 0; {
+		if tower, ok := b.nextTower(done); ok {
+			addAction(Action{
+				Type:   Scout,
+				Target: tower,
+				Units:  1,
+			})
 
-		b.scouted.Add(tower)
+			done = append(done, tower)
+		} else {
+			break
+		}
 	}
 
 	// cap non-essential units
@@ -549,6 +579,7 @@ func (b *Bot) getActions() []Action {
 		budget[rtype] = b
 	}
 
+	// PRIORITY 3: expansion of territory
 	// TODO
 	category = Expansion
 	b.env.profiler.check("bot:expansion")

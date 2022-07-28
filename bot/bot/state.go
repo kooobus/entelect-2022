@@ -20,7 +20,8 @@ func (p *Position) distance(other Position) int {
 }
 
 type ScoutTower struct {
-	pos Position
+	pos     Position
+	scouted bool
 }
 
 type ResourceNode struct {
@@ -116,7 +117,7 @@ type State struct {
 	// state tick
 	tick int
 	// scout towers
-	scoutTowers map[string]ScoutTower
+	scoutTowers map[string]*ScoutTower
 	// resource nodes
 	resources map[string]*ResourceNode
 	// resource positions for territory calculations
@@ -170,17 +171,29 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 	env.profiler.check("state:towers")
 	towers := wmap["scoutTowers"].(uarray)
 
-	s.scoutTowers = make(map[string]ScoutTower, len(towers))
+	s.scoutTowers = make(map[string]*ScoutTower, len(towers))
+	scoutRegions := make(map[Position]string)
 	for _, tower := range towers {
 		t := tower.(umap)
-		pos := t["position"].(umap)
+		p := t["position"].(umap)
 
-		s.scoutTowers[t["id"].(string)] = ScoutTower{
-			pos: Position{
-				x: int(pos["x"].(float64)),
-				y: int(pos["y"].(float64)),
-			},
+		id := t["id"].(string)
+		pos := Position{
+			x: int(p["x"].(float64)),
+			y: int(p["y"].(float64)),
 		}
+
+		s.scoutTowers[id] = &ScoutTower{
+			pos: pos,
+		}
+
+		// mark this tower as the region's tower
+		region := Position{
+			x: pos.x - (pos.x % env.config.regionSize),
+			y: pos.y - (pos.y % env.config.regionSize),
+		}
+
+		scoutRegions[region] = id
 	}
 
 	// resource nodes
@@ -201,13 +214,14 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 		// node might not have regen rate and nil value is not an int so do
 		// safe type assert
 		regen, _ := rsc["regenerationRate"].(float64)
+		pos := Position{
+			x: int(rsc["position"].(umap)["x"].(float64)),
+			y: int(rsc["position"].(umap)["y"].(float64)),
+		}
 
 		node := &ResourceNode{
-			rtype: rtype,
-			pos: Position{
-				x: int(rsc["position"].(umap)["x"].(float64)),
-				y: int(rsc["position"].(umap)["y"].(float64)),
-			},
+			rtype:        rtype,
+			pos:          pos,
 			amount:       int(rsc["amount"].(float64)),
 			maxUnits:     int(rsc["maxUnits"].(float64)),
 			currentUnits: int(rsc["currentUnits"].(float64)),
@@ -222,6 +236,14 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 		if val, ok := s.rscPositions[rtype]; ok {
 			val.Add(node.pos)
 		}
+
+		// mark the tower in this node's region as scouted
+		region := Position{
+			x: pos.x - (pos.x % env.config.regionSize),
+			y: pos.y - (pos.y % env.config.regionSize),
+		}
+
+		s.scoutTowers[scoutRegions[region]].scouted = true
 	}
 
 	// available nodes

@@ -180,12 +180,6 @@ func main() {
 				// parse the raw state
 				state := parseState(&env, rawState)
 
-				// ignore first tick because engine will ignore any commands we
-				// send it
-				if state.tick <= 1 {
-					continue
-				}
-
 				log.Tracef("t:%v processing", state.tick)
 
 				// calculate actions to take
