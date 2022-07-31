@@ -464,6 +464,8 @@ func (b *Bot) getActions() []Action {
 	// ticks left for this round
 	roundTicks := b.env.config.cycle - ((b.state.tick + 1) % b.env.config.cycle)
 	tierTicks := (b.roundsUntilNextTier() * b.env.config.cycle) + roundTicks
+	// amount of rounds left in this game
+	gameRounds := (b.env.config.maxTicks - b.state.tick) / b.env.config.cycle
 
 	// PRIORITY 1: essential gathering
 	b.env.profiler.check("bot:min-rsc")
@@ -584,10 +586,59 @@ func (b *Bot) getActions() []Action {
 	category = Expansion
 	b.env.profiler.check("bot:expansion")
 
-	// PRIORITY 4: extra resource gathering
-	// TODO
+	// PRIORITY 4: extra heat generation
+	// TODO budget between extra heat and building needs to be fair
+	category = ExtraHeat
+	if available > 0 {
+		// calculate how much heat is required to keep on growing until the end
+		// of the game
+		maxHeat := b.rscRequired(gameRounds+2, Heat, tier.popChange.max)
+
+		// calculate how much wood is available to burn
+		availableWood := b.state.rsc[Wood] - minConsume[Wood]
+		if budget[Wood] < availableWood {
+			availableWood = budget[Wood]
+		}
+
+		// calculate how much units we can allocate to extra burning
+		// limit by wood
+		units := availableWood/b.env.config.campfire.wood - b.state.rscActionCount[Heat]
+		// limit by max heat
+		if u := (maxHeat - b.state.rsc[Heat]) / b.env.config.campfire.reward; u < units {
+			units = u
+		}
+		// limit by units available
+		if available < units {
+			units = available
+		}
+
+		if units > 0 {
+			gatherResource(Heat, units)
+		}
+	}
+
+	// PRIORITY 5: extra resource gathering
+	// TODO this needs to split up units more fairly so that mining doesn't use
+	// up all the units
 	category = ExtraGathering
 	b.env.profiler.check("bot:extra-gathering")
+
+	if available > 0 {
+		// determine which resources we can still gather
+		rsc := make([]ResourceType, 0)
+		for _, r := range RESOURCES {
+			if r != Heat && b.state.rsc[r] <= int(0.95*float64(tier.rsc[r].max)) {
+				rsc = append(rsc, r)
+			}
+		}
+
+		// try and divide the remaining units evenly among the resources
+		for i, r := range rsc {
+			if u := available / (len(rsc) - i); u > 0 {
+				gatherResource(r, u)
+			}
+		}
+	}
 
 	// track population
 	b.trackers.population.addRow(map[string]int{

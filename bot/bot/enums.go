@@ -81,14 +81,25 @@ const (
 type ActionCategory int
 
 const (
-	Essential      ActionCategory = 1
-	Expansion      ActionCategory = 2
-	ExtraGathering ActionCategory = 3
+	Essential      ActionCategory = iota
+	Expansion      ActionCategory = iota
+	ExtraHeat      ActionCategory = iota
+	ExtraGathering ActionCategory = iota
 )
 
-var CATEGORIES = []ActionCategory{Essential, Expansion, ExtraGathering}
-var CATEGORIES_STR = []string{"ESSENTIAL", "EXPANSION", "EXTRA_GATHERING"}
+var CATEGORIES = []ActionCategory{
+	Essential,
+	Expansion,
+	ExtraHeat,
+	ExtraGathering,
+}
+var CATEGORIES_STR = []string{
+	"ESSENTIAL",
+	"EXPANSION",
+	"EXTRA_HEAT",
+	"EXTRA_GATHERING",
+}
 
 func (a ActionCategory) String() string {
-	return CATEGORIES_STR[int(a)-1]
+	return CATEGORIES_STR[int(a)]
 }
