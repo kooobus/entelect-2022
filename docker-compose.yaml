@@ -20,6 +20,17 @@ services:
       RUNNER_IPV4: 'runner'
     profiles: [manual]
 
+  baseline:
+    image: kobusvschoor/ec:latest
+    build:
+      context: bot
+    entrypoint: "sleep infinity"
+    depends_on:
+      - runner
+    environment:
+      RUNNER_IPV4: 'runner'
+    profiles: [manual]
+
   bot:
     build:
       context: bot
