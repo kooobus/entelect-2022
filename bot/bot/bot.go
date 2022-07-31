@@ -587,15 +587,24 @@ func (b *Bot) getActions() []Action {
 	b.env.profiler.check("bot:expansion")
 
 	// PRIORITY 4: extra heat generation
-	// TODO budget between extra heat and building needs to be fair
 	category = ExtraHeat
-	if available > 0 {
+	// only start burning off extra wood once the bot gets close to the tier max
+	burnThresh := int(0.8 * float64(tier.rsc[Wood].max))
+
+	if available > 0 && b.state.rsc[Wood] > burnThresh {
 		// calculate how much heat is required to keep on growing until the end
 		// of the game
 		maxHeat := b.rscRequired(gameRounds+2, Heat, tier.popChange.max)
 
 		// calculate how much wood is available to burn
+
+		// limit by minimum consumption req
 		availableWood := b.state.rsc[Wood] - minConsume[Wood]
+		// limit by threshold
+		if w := b.state.rsc[Wood] - burnThresh; w < availableWood {
+			availableWood = w
+		}
+		// limit by final budget
 		if budget[Wood] < availableWood {
 			availableWood = budget[Wood]
 		}
@@ -618,23 +627,39 @@ func (b *Bot) getActions() []Action {
 	}
 
 	// PRIORITY 5: extra resource gathering
-	// TODO this needs to split up units more fairly so that mining doesn't use
-	// up all the units
 	category = ExtraGathering
 	b.env.profiler.check("bot:extra-gathering")
 
 	if available > 0 {
-		// determine which resources we can still gather
-		rsc := make([]ResourceType, 0)
-		for _, r := range RESOURCES {
-			if r != Heat && b.state.rsc[r] <= int(0.95*float64(tier.rsc[r].max)) {
-				rsc = append(rsc, r)
-			}
+		// resources to try and gather, ordered by importance
+		// TODO compare performance of switching around gold/stone and wood
+		gather := []ResourceType{
+			Gold,
+			Stone,
+			Wood,
+			Food,
 		}
 
-		// try and divide the remaining units evenly among the resources
-		for i, r := range rsc {
-			if u := available / (len(rsc) - i); u > 0 {
+		// allocate units
+		for _, r := range gather {
+			// if no nodes of this resource are available, skip it
+			if len(b.state.rscOrdering[r]) == 0 {
+				continue
+			}
+
+			u := available
+
+			// calculate max units that can be allocated
+			node := b.state.rscOrdering[r][0]
+			max := (tier.rsc[r].max - b.state.rsc[r]) / b.state.resources[node].reward
+			max -= b.state.rscActionCount[r]
+
+			if max < u {
+				u = max
+			}
+
+			// allocate
+			if u > 0 {
 				gatherResource(r, u)
 			}
 		}
