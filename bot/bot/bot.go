@@ -4,9 +4,11 @@ import (
 	"container/heap"
 	"fmt"
 	"math"
+	"math/rand"
 	"os"
 	"time"
 
+	mapset "github.com/deckarep/golang-set/v2"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -67,6 +69,9 @@ type Bot struct {
 	catQueue CategoryQueue
 	// counts of each type of category currently being executed
 	categories map[ActionCategory]int
+	// keeps track of nodes already built on
+	// NOTE used because of engine not reporting available nodes correctly(?)
+	builtNodes mapset.Set[string]
 }
 
 // returns a new bot to use
@@ -74,6 +79,7 @@ func newBot(env *Environment) *Bot {
 	bot := &Bot{
 		env:        env,
 		categories: make(map[ActionCategory]int),
+		builtNodes: mapset.NewSet[string](),
 	}
 
 	// current resources
@@ -102,7 +108,7 @@ func (b *Bot) exportTrackers() {
 	}
 
 	// create the trackers directory
-	dir = fmt.Sprintf("%v/%v-%v", dir, time.Now().Format("02-01-15-04"), b.id)
+	dir = fmt.Sprintf("%v/%v-%v", dir, time.Now().Format("01-02-15-04"), b.id)
 	if err := os.MkdirAll(dir, os.ModePerm); err != nil {
 		log.Warningf("unable to create trackers dir, not exporting")
 		return
@@ -347,6 +353,42 @@ func (b *Bot) calcRemainingRsc() map[ResourceType]int {
 	return left
 }
 
+func (b *Bot) buildSquare(bld BuildingType, pos Position) mapset.Set[Position] {
+	square := mapset.NewSet[Position]()
+	size := b.env.config.buildings[bld].territory
+
+	xmin := pos.x - size
+	if xmin < 0 {
+		xmin = 0
+	}
+
+	xmax := pos.x + size
+	if xmax >= b.env.config.mapSize {
+		xmax = b.env.config.mapSize - 1
+	}
+
+	ymin := pos.y - size
+	if ymin < 0 {
+		ymin = 0
+	}
+
+	ymax := pos.y + size
+	if ymax >= b.env.config.mapSize {
+		ymax = b.env.config.mapSize - 1
+	}
+
+	for x := xmin; x <= xmax; x++ {
+		for y := ymin; y < ymax; y++ {
+			square.Add(Position{
+				x: x,
+				y: y,
+			})
+		}
+	}
+
+	return square
+}
+
 func (b *Bot) getActions() []Action {
 	// queued actions are stored here
 	todo := make([]Action, 0)
@@ -379,6 +421,11 @@ func (b *Bot) getActions() []Action {
 			duration = b.state.resources[action.Target].duration
 		case StartCampfire:
 			duration = b.env.config.campfire.workTime + 1
+		case BuildQuarry, BuildFarmersGuild, BuildLumberMill:
+			duration = b.pos.distance(b.state.available[action.Target])
+			duration += b.env.config.buildings[BuildingType(action.Type)].buildTime + 1
+		default:
+			log.Warningf("unhandled action type %+v", action.Type)
 		}
 
 		// add the action to the category queue
@@ -567,7 +614,8 @@ func (b *Bot) getActions() []Action {
 	b.trackers.remainRsc.addRow(remainRsc)
 
 	// calculate a final budget for the bot's non-essential spending
-	budget := make(map[ResourceType]int)
+	// TODO verify effectiveness
+	finalBudget := make(map[ResourceType]int)
 	// tier 6 is the maximum reachable tier with the current config
 	targetTier := b.env.config.tiers[6]
 
@@ -578,15 +626,109 @@ func (b *Bot) getActions() []Action {
 			b = 0
 		}
 
-		budget[rtype] = b
+		finalBudget[rtype] = b
 	}
 
 	// PRIORITY 3: expansion of territory
-	// TODO
 	category = Expansion
 	b.env.profiler.check("bot:expansion")
 
+	// NOTE limiting to one unit building at a time, simplifies the building
+	// logic and spreads things out a bit
+	if available > 0 && b.categories[Expansion] == 0 {
+		// calculate building budget
+		budget := make(map[ResourceType]int)
+
+		for _, r := range RESOURCES {
+			// first limit by the tier resource constrains/consumption req
+			budget[r] = b.state.rsc[r] - minRsc[r]
+			// then by the final budget
+			if finalBudget[r] < budget[r] {
+				budget[r] = finalBudget[r]
+			}
+		}
+
+		// building options to consider
+		options := []BuildingType{
+			Quarry,
+			FarmersGuild,
+			LumberMill,
+		}
+
+		// shuffle the options
+		rand.Shuffle(len(options), func(i, j int) {
+			options[i], options[j] = options[j], options[i]
+		})
+
+		// select the first building option that fits within the budget
+		found := false
+		var build BuildingType
+
+		for _, build = range options {
+			fits := true
+			config := b.env.config.buildings[build]
+
+			for rsc, cost := range config.baseCost {
+				// calculate the true cost
+				cost += b.state.bldCount[build] * cost / 2
+
+				if cost > budget[rsc] {
+					fits = false
+					break
+				}
+			}
+
+			if fits {
+				found = true
+				break
+			}
+		}
+
+		if found {
+			// building that fits within the budget selected, select the node
+			// to build on
+			node := ""
+			woodClaims := 0
+			nodeClaims := 0
+
+			unclaimedWood := b.state.rscPositions[Wood].Intersect(b.state.unclaimed)
+
+			for n, p := range b.state.available {
+				// ignore nodes already built on
+				if b.builtNodes.Contains(n) {
+					continue
+				}
+
+				// calculate positions around the building at this node
+				square := b.buildSquare(build, p)
+
+				// calculate the wood claims
+				w := square.Intersect(unclaimedWood).Cardinality()
+				if w >= woodClaims {
+					// calculate the territory claims
+					t := square.Intersect(b.state.unclaimed).Cardinality()
+
+					if w >= woodClaims && t >= nodeClaims {
+						woodClaims = w
+						nodeClaims = t
+						node = n
+					}
+				}
+			}
+
+			// build
+			b.builtNodes.Add(node)
+
+			addAction(Action{
+				Type:   ActionType(build),
+				Target: node,
+				Units:  1,
+			})
+		}
+	}
+
 	// PRIORITY 4: extra heat generation
+	// TODO check if heat burn/wood cycle can be flattened out for faster burning
 	category = ExtraHeat
 	// only start burning off extra wood once the bot gets close to the tier max
 	burnThresh := int(0.8 * float64(tier.rsc[Wood].max))
@@ -605,8 +747,8 @@ func (b *Bot) getActions() []Action {
 			availableWood = w
 		}
 		// limit by final budget
-		if budget[Wood] < availableWood {
-			availableWood = budget[Wood]
+		if finalBudget[Wood] < availableWood {
+			availableWood = finalBudget[Wood]
 		}
 
 		// calculate how much units we can allocate to extra burning

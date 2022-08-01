@@ -125,4 +125,14 @@ func parseConfig(c *Config, rawMessage json.RawMessage) {
 	c.regionSize = int(raw.Get("regionSize").Int())
 	c.regionCount = int(raw.Get("numberOfRegionsInMapLength").Int())
 	c.mapSize = c.regionSize * c.regionCount
+
+	// calculate all positions
+	for x := 0; x < c.mapSize; x++ {
+		for y := 0; y < c.mapSize; y++ {
+			allPositions.Add(Position{
+				x: x,
+				y: y,
+			})
+		}
+	}
 }
