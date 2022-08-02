@@ -716,22 +716,25 @@ func (b *Bot) getActions() []Action {
 				}
 			}
 
-			// build
-			b.builtNodes.Add(node)
+			// check if there is anything left to claim, if there is send a
+			// unit to build
+			if woodClaims > 0 || nodeClaims > 0 {
+				b.builtNodes.Add(node)
 
-			addAction(Action{
-				Type:   ActionType(build),
-				Target: node,
-				Units:  1,
-			})
+				addAction(Action{
+					Type:   ActionType(build),
+					Target: node,
+					Units:  1,
+				})
+			}
 		}
 	}
 
 	// PRIORITY 4: extra heat generation
 	// TODO check if heat burn/wood cycle can be flattened out for faster burning
 	category = ExtraHeat
-	// only start burning off extra wood once the bot gets close to the tier max
-	burnThresh := int(0.8 * float64(tier.rsc[Wood].max))
+	// only start burning off extra wood once there's enough left for building
+	burnThresh := int(0.5 * float64(tier.rsc[Wood].max))
 
 	if available > 0 && b.state.rsc[Wood] > burnThresh {
 		// calculate how much heat is required to keep on growing until the end
