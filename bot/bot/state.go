@@ -125,7 +125,7 @@ type State struct {
 	// resources ordered by their reward per ticks
 	rscOrdering map[ResourceType][]string
 	// available nodes
-	available map[string]Position
+	availableNodes map[string]Position
 	// already claimed territory (all bots)
 	claimed mapset.Set[Position]
 	// unclaimed positions (entire map)
@@ -248,13 +248,13 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 
 	// available nodes
 	env.profiler.check("state:available")
-	available := wmap["availableNodes"].(uarray)
-	s.available = make(map[string]Position, len(available))
+	availableNodes := wmap["availableNodes"].(uarray)
+	s.availableNodes = make(map[string]Position, len(availableNodes))
 
-	for _, n := range available {
+	for _, n := range availableNodes {
 		node := n.(umap)
 		pos := node["position"].(umap)
-		s.available[node["id"].(string)] = Position{
+		s.availableNodes[node["id"].(string)] = Position{
 			x: int(pos["x"].(float64)),
 			y: int(pos["y"].(float64)),
 		}

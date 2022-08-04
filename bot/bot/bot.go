@@ -65,6 +65,18 @@ type Bot struct {
 	}
 
 	state *State
+	// available units for the tick
+	available int
+	// queued actions for the tick
+	todo []Action
+	// currently active action category
+	category ActionCategory
+	// keeps track of queued distributed units
+	nodeAlloc map[string]int
+	// holds the final calculated resource spending budget
+	finalBudget map[ResourceType]int
+	// current and next tier
+	tier, nextTier PopulationTier
 	// min-heap of tracked action categories
 	catQueue CategoryQueue
 	// counts of each type of category currently being executed
@@ -389,115 +401,192 @@ func (b *Bot) buildSquare(bld BuildingType, pos Position) mapset.Set[Position] {
 	return square
 }
 
-func (b *Bot) getActions() []Action {
-	// queued actions are stored here
-	todo := make([]Action, 0)
-	// available gets updated as actions are queued
-	available := b.state.availableUnits
-	// engine can send a negative amount of available units
-	if available < 0 {
-		available = 0
+// adds an action to the todo queue and category tracker
+func (b *Bot) addAction(action Action) {
+	b.todo = append(b.todo, action)
+	b.available -= action.Units
+
+	// calculate the duration of the action
+	duration := 0
+	switch action.Type {
+	case Scout:
+		duration = b.pos.distance(b.state.scoutTowers[action.Target].pos)
+		duration += b.env.config.scoutTime + 1
+	case Mine, Farm, Lumber:
+		duration = b.state.resources[action.Target].duration
+	case StartCampfire:
+		duration = b.env.config.campfire.workTime + 1
+	case BuildQuarry, BuildFarmersGuild, BuildLumberMill:
+		duration = b.pos.distance(b.state.availableNodes[action.Target])
+		duration += b.env.config.buildings[BuildingType(action.Type)].buildTime + 1
+	default:
+		log.Warningf("unhandled action type %+v", action.Type)
 	}
-	// currently active action category
-	category := Essential
+
+	// add the action to the category queue
+	heap.Push(&b.catQueue, TrackedActionCategory{
+		category: b.category,
+		units:    action.Units,
+		endTick:  b.state.tick + duration,
+	})
+}
+
+// distributes units to gather the given resource
+func (b *Bot) gatherResource(rsc ResourceType, units int) {
+	// limit units to the maximum available
+	if units > b.available {
+		units = b.available
+	}
+
+	// if there is no more units available, don't queue any actions
+	if units <= 0 {
+		return
+	}
+
+	if rsc == Heat {
+		b.addAction(Action{
+			Type:   StartCampfire,
+			Target: emptyUUID,
+			Units:  units,
+		})
+	} else {
+		var action ActionType
+
+		switch rsc {
+		case Food:
+			action = Farm
+		case Wood:
+			action = Lumber
+		case Stone, Gold:
+			action = Mine
+		}
+
+		// iterate through the resource nodes in order of reward per tick
+		for _, nodeID := range b.state.rscOrdering[rsc] {
+			node := b.state.resources[nodeID]
+			slots := node.slotsAvailable() - b.nodeAlloc[nodeID]
+
+			// if there's no more slots available, skip this resource
+			if slots <= 0 {
+				continue
+			}
+
+			// calculate how much units to send
+			send := units
+			if units > slots {
+				send = slots
+			}
+
+			// queue the action
+			b.addAction(Action{
+				Type:   action,
+				Target: nodeID,
+				Units:  send,
+			})
+
+			// stop distributing once target units have been reached
+			if units -= send; units <= 0 {
+				break
+			}
+		}
+	}
+}
+
+func (b *Bot) capUnits(category ActionCategory, fraction float64) int {
+	budget := int(float64(b.state.population) * fraction)
+	// remove already allocated units from the budget
+	budget -= b.categories[category]
+
+	if budget < 0 {
+		budget = 0
+	}
+
+	if budget < b.available {
+		return budget
+	}
+
+	return b.available
+}
+
+func (b *Bot) getActions() []Action {
+	// available gets updated as actions are queued
+	b.available = b.state.availableUnits
+	// engine can send a negative amount of available units
+	if b.available < 0 {
+		b.available = 0
+	}
+
+	// init data variables
+	b.todo = make([]Action, 0)
+	b.nodeAlloc = make(map[string]int)
+	b.finalBudget = make(map[ResourceType]int)
+	b.tier = b.env.config.tiers[b.state.tier]
+	b.nextTier = b.env.config.tiers[b.state.tier+1]
 
 	// track various state attributes
 	b.trackers.rsc.addRow(b.state.rsc)
 	b.trackers.actions.addRow(b.state.actionCount)
 	b.trackers.categories.addRow(b.categories)
 
-	// queues an action on the todo list and updates available units
-	addAction := func(action Action) {
-		todo = append(todo, action)
-		available -= action.Units
+	// PRIORITY 1: essential gathering
+	b.essentialGathering(b.available)
 
-		// calculate the duration of the action
-		duration := 0
-		switch action.Type {
-		case Scout:
-			duration = b.pos.distance(b.state.scoutTowers[action.Target].pos)
-			duration += b.env.config.scoutTime + 1
-		case Mine, Farm, Lumber:
-			duration = b.state.resources[action.Target].duration
-		case StartCampfire:
-			duration = b.env.config.campfire.workTime + 1
-		case BuildQuarry, BuildFarmersGuild, BuildLumberMill:
-			duration = b.pos.distance(b.state.available[action.Target])
-			duration += b.env.config.buildings[BuildingType(action.Type)].buildTime + 1
-		default:
-			log.Warningf("unhandled action type %+v", action.Type)
+	// PRIORITY 2: scouting
+	b.scouting(b.available)
+
+	// calculate how much non-regen resources are left on the map
+	b.env.profiler.check("bot:remaining-rsc")
+	remainRsc := b.calcRemainingRsc()
+
+	b.trackers.remainRsc.addRow(remainRsc)
+
+	// calculate the final resource spending budget
+	// TODO verify effectiveness
+	// tier 6 is the maximum reachable tier with the current config
+	targetTier := b.env.config.tiers[6]
+
+	for rtype, rsc := range targetTier.rsc {
+		// NOTE the factor of 2 acts as a margin of error
+		bud := remainRsc[rtype] + b.state.rsc[rtype] - (2 * rsc.min)
+		if bud < 0 {
+			bud = 0
 		}
 
-		// add the action to the category queue
-		heap.Push(&b.catQueue, TrackedActionCategory{
-			category: category,
-			units:    action.Units,
-			endTick:  b.state.tick + duration,
-		})
+		b.finalBudget[rtype] = bud
 	}
 
-	// distributes units to gather the given resource
-	// keeps track of already distributes units
-	nodeAlloc := make(map[string]int)
-	gatherResource := func(rsc ResourceType, units int) {
-		// limit units to the maximum available
-		if units > available {
-			units = available
-		}
+	// PRIORITY 3: expansion of territory
+	// TODO re-enable
+	// b.expansion(b.available)
 
-		// if there is no more units available, don't queue any actions
-		if units <= 0 {
-			return
-		}
+	// PRIORITY 4: extra heat generation
+	b.extraHeat(b.capUnits(ExtraHeat, 0.5))
 
-		if rsc == Heat {
-			addAction(Action{
-				Type:   StartCampfire,
-				Target: emptyUUID,
-				Units:  units,
-			})
-		} else {
-			var action ActionType
+	// PRIORITY 5: extra resource gathering
+	b.extraGathering(b.capUnits(ExtraGathering, 0.2))
 
-			switch rsc {
-			case Food:
-				action = Farm
-			case Wood:
-				action = Lumber
-			case Stone, Gold:
-				action = Mine
-			}
+	// track population
+	b.trackers.population.addRow(map[string]int{
+		"POPULATION":     b.state.population,
+		"AVAILABLE":      b.state.availableUnits,
+		"POST_AVAILABLE": b.available,
+	})
 
-			// iterate through the resource nodes in order of reward per tick
-			for _, nodeID := range b.state.rscOrdering[rsc] {
-				node := b.state.resources[nodeID]
-				slots := node.slotsAvailable() - nodeAlloc[nodeID]
+	return b.todo
+}
 
-				// if there's no more slots available, skip this resource
-				if slots <= 0 {
-					continue
-				}
+func (b *Bot) essentialGathering(avail int) {
+	b.env.profiler.check("bot:min-rsc")
+	b.category = Essential
 
-				// calculate how much units to send
-				send := units
-				if units > slots {
-					send = slots
-				}
-
-				// queue the action
-				addAction(Action{
-					Type:   action,
-					Target: nodeID,
-					Units:  send,
-				})
-
-				// stop distributing once target units have been reached
-				if units -= send; units <= 0 {
-					break
-				}
-			}
-		}
+	if avail <= 0 {
+		return
 	}
+
+	// ticks left for this round
+	roundTicks := b.env.config.cycle - ((b.state.tick + 1) % b.env.config.cycle)
+	// ticks left until the next tier will be reached
+	tierTicks := (b.roundsUntilNextTier() * b.env.config.cycle) + roundTicks
 
 	// calculates how much wood is needed to generate the specified amount of
 	// heat
@@ -505,22 +594,10 @@ func (b *Bot) getActions() []Action {
 		return heat*b.env.config.campfire.wood/b.env.config.campfire.reward + 1
 	}
 
-	tier := b.env.config.tiers[b.state.tier]
-	nextTier := b.env.config.tiers[b.state.tier+1]
-
-	// ticks left for this round
-	roundTicks := b.env.config.cycle - ((b.state.tick + 1) % b.env.config.cycle)
-	tierTicks := (b.roundsUntilNextTier() * b.env.config.cycle) + roundTicks
-	// amount of rounds left in this game
-	gameRounds := (b.env.config.maxTicks - b.state.tick) / b.env.config.cycle
-
-	// PRIORITY 1: essential gathering
-	b.env.profiler.check("bot:min-rsc")
-
 	// calculate min resources needed to sustain consumption
 	// number of rounds which should be sustainable
 	const rscBuffer int = 2
-	growth := tier.popChange.max
+	growth := b.tier.popChange.max
 
 	// calculate minimum resources needed to sustain population
 	minConsume := make(map[ResourceType]int)
@@ -537,8 +614,8 @@ func (b *Bot) getActions() []Action {
 
 	// set the minimum resources to reach the next tier
 	minTier := make(map[ResourceType]int)
-	minTier[Stone] = nextTier.rsc[Stone].min
-	minTier[Gold] = nextTier.rsc[Gold].min
+	minTier[Stone] = b.nextTier.rsc[Stone].min
+	minTier[Gold] = b.nextTier.rsc[Gold].min
 
 	// put in some margin for error for the min tier calculations
 	for k := range minTier {
@@ -567,255 +644,242 @@ func (b *Bot) getActions() []Action {
 
 	// distribute the minimum amount of units required to sustain the population
 	for rsc, needed := range minUnits {
-		gatherResource(rsc, needed)
+		b.gatherResource(rsc, needed)
 	}
+}
 
-	// PRIORITY 2: scouting
+func (b *Bot) scouting(avail int) {
 	b.env.profiler.check("bot:scouting")
-	for done := make([]string, 0); available > 0; {
+
+	done := make([]string, 0)
+	for avail > 0 {
 		if tower, ok := b.nextTower(done); ok {
-			addAction(Action{
+			b.addAction(Action{
 				Type:   Scout,
 				Target: tower,
 				Units:  1,
 			})
 
 			done = append(done, tower)
+			avail -= 1
 		} else {
 			break
 		}
 	}
+}
 
-	// cap non-essential units
-	// NOTE multiplication factor here is the maximum fraction of units that
-	// can be allocated to non-essential actions
-	unitBudget := int(float64(b.state.population) * 0.7)
-	for cat, units := range b.categories {
-		if cat == Essential {
-			continue
-		}
-
-		unitBudget -= units
-
-		if unitBudget <= 0 {
-			unitBudget = 0
-			break
-		}
-	}
-
-	if unitBudget < available {
-		available = unitBudget
-	}
-
-	// calculate how much non-regen resources are left on the map
-	b.env.profiler.check("bot:remaining-rsc")
-	remainRsc := b.calcRemainingRsc()
-
-	b.trackers.remainRsc.addRow(remainRsc)
-
-	// calculate a final budget for the bot's non-essential spending
-	// TODO verify effectiveness
-	finalBudget := make(map[ResourceType]int)
-	// tier 6 is the maximum reachable tier with the current config
-	targetTier := b.env.config.tiers[6]
-
-	for rtype, rsc := range targetTier.rsc {
-		// NOTE the factor of 2 acts as a margin of error
-		b := remainRsc[rtype] + b.state.rsc[rtype] - (2 * rsc.min)
-		if b < 0 {
-			b = 0
-		}
-
-		finalBudget[rtype] = b
-	}
-
-	// PRIORITY 3: expansion of territory
-	category = Expansion
+func (b *Bot) expansion(avail int) {
 	b.env.profiler.check("bot:expansion")
+	b.category = Expansion
 
 	// NOTE limiting to one unit building at a time, simplifies the building
 	// logic and spreads things out a bit
-	if available > 0 && b.categories[Expansion] == 0 {
-		// calculate building budget
-		budget := make(map[ResourceType]int)
+	if avail <= 0 || b.categories[Expansion] > 0 {
+		return
+	}
 
-		for _, r := range RESOURCES {
-			// first limit by the tier resource constrains/consumption req
-			budget[r] = b.state.rsc[r] - minRsc[r]
-			// then by the final budget
-			if finalBudget[r] < budget[r] {
-				budget[r] = finalBudget[r]
-			}
+	// calculate building budget
+	budget := make(map[ResourceType]int)
+
+	for _, r := range RESOURCES {
+		// first limit by the tier resource constrains/consumption req
+		budget[r] = b.state.rsc[r] - b.nextTier.rsc[r].min
+		// then by the final budget
+		if b.finalBudget[r] < budget[r] {
+			budget[r] = b.finalBudget[r]
 		}
+	}
 
-		// building options to consider
-		options := []BuildingType{
-			Quarry,
-			FarmersGuild,
-			LumberMill,
-		}
+	// building options to consider
+	options := []BuildingType{
+		Quarry,
+		FarmersGuild,
+		LumberMill,
+	}
 
-		// shuffle the options
-		rand.Shuffle(len(options), func(i, j int) {
-			options[i], options[j] = options[j], options[i]
-		})
+	// shuffle the options
+	rand.Shuffle(len(options), func(i, j int) {
+		options[i], options[j] = options[j], options[i]
+	})
 
-		// select the first building option that fits within the budget
-		found := false
-		var build BuildingType
+	// select the first building option that fits within the budget
+	found := false
+	var build BuildingType
 
-		for _, build = range options {
-			fits := true
-			config := b.env.config.buildings[build]
+	for _, build = range options {
+		fits := true
+		config := b.env.config.buildings[build]
 
-			for rsc, cost := range config.baseCost {
-				// calculate the true cost
-				cost += b.state.bldCount[build] * cost / 2
+		for rsc, cost := range config.baseCost {
+			// calculate the true cost
+			cost += b.state.bldCount[build] * cost / 2
 
-				if cost > budget[rsc] {
-					fits = false
-					break
-				}
-			}
-
-			if fits {
-				found = true
+			if cost > budget[rsc] {
+				fits = false
 				break
 			}
 		}
 
-		if found {
-			// building that fits within the budget selected, select the node
-			// to build on
-			node := ""
-			woodClaims := 0
-			nodeClaims := 0
-
-			unclaimedWood := b.state.rscPositions[Wood].Intersect(b.state.unclaimed)
-
-			for n, p := range b.state.available {
-				// ignore nodes already built on
-				if b.builtNodes.Contains(n) {
-					continue
-				}
-
-				// calculate positions around the building at this node
-				square := b.buildSquare(build, p)
-
-				// calculate the wood claims
-				w := square.Intersect(unclaimedWood).Cardinality()
-				if w >= woodClaims {
-					// calculate the territory claims
-					t := square.Intersect(b.state.unclaimed).Cardinality()
-
-					if w >= woodClaims && t >= nodeClaims {
-						woodClaims = w
-						nodeClaims = t
-						node = n
-					}
-				}
-			}
-
-			// check if there is anything left to claim, if there is send a
-			// unit to build
-			if woodClaims > 0 || nodeClaims > 0 {
-				b.builtNodes.Add(node)
-
-				addAction(Action{
-					Type:   ActionType(build),
-					Target: node,
-					Units:  1,
-				})
-			}
+		if fits {
+			found = true
+			break
 		}
 	}
 
-	// PRIORITY 4: extra heat generation
-	// TODO check if heat burn/wood cycle can be flattened out for faster burning
-	category = ExtraHeat
-	// only start burning off extra wood once there's enough left for building
-	burnThresh := int(0.5 * float64(tier.rsc[Wood].max))
+	if found {
+		// building that fits within the budget selected, select the node
+		// to build on
+		node := ""
+		woodClaims := 0
+		nodeClaims := 0
 
-	if available > 0 && b.state.rsc[Wood] > burnThresh {
-		// calculate how much heat is required to keep on growing until the end
-		// of the game
-		maxHeat := b.rscRequired(gameRounds+2, Heat, tier.popChange.max)
+		unclaimedWood := b.state.rscPositions[Wood].Intersect(b.state.unclaimed)
 
-		// calculate how much wood is available to burn
-
-		// limit by minimum consumption req
-		availableWood := b.state.rsc[Wood] - minConsume[Wood]
-		// limit by threshold
-		if w := b.state.rsc[Wood] - burnThresh; w < availableWood {
-			availableWood = w
-		}
-		// limit by final budget
-		if finalBudget[Wood] < availableWood {
-			availableWood = finalBudget[Wood]
-		}
-
-		// calculate how much units we can allocate to extra burning
-		// limit by wood
-		units := availableWood/b.env.config.campfire.wood - b.state.rscActionCount[Heat]
-		// limit by max heat
-		if u := (maxHeat - b.state.rsc[Heat]) / b.env.config.campfire.reward; u < units {
-			units = u
-		}
-		// limit by units available
-		if available < units {
-			units = available
-		}
-
-		if units > 0 {
-			gatherResource(Heat, units)
-		}
-	}
-
-	// PRIORITY 5: extra resource gathering
-	category = ExtraGathering
-	b.env.profiler.check("bot:extra-gathering")
-
-	if available > 0 {
-		// resources to try and gather, ordered by importance
-		// TODO compare performance of switching around gold/stone and wood
-		gather := []ResourceType{
-			Gold,
-			Stone,
-			Wood,
-			Food,
-		}
-
-		// allocate units
-		for _, r := range gather {
-			// if no nodes of this resource are available, skip it
-			if len(b.state.rscOrdering[r]) == 0 {
+		for n, p := range b.state.availableNodes {
+			// ignore nodes already built on
+			if b.builtNodes.Contains(n) {
 				continue
 			}
 
-			u := available
+			// calculate positions around the building at this node
+			square := b.buildSquare(build, p)
 
-			// calculate max units that can be allocated
-			node := b.state.rscOrdering[r][0]
-			max := (tier.rsc[r].max - b.state.rsc[r]) / b.state.resources[node].reward
-			max -= b.state.rscActionCount[r]
+			// calculate the wood claims
+			w := square.Intersect(unclaimedWood).Cardinality()
+			if w >= woodClaims {
+				// calculate the territory claims
+				t := square.Intersect(b.state.unclaimed).Cardinality()
 
-			if max < u {
-				u = max
+				if w >= woodClaims && t >= nodeClaims {
+					woodClaims = w
+					nodeClaims = t
+					node = n
+				}
 			}
+		}
 
-			// allocate
-			if u > 0 {
-				gatherResource(r, u)
-			}
+		// check if there is anything left to claim, if there is send a
+		// unit to build
+		if woodClaims > 0 || nodeClaims > 0 {
+			b.builtNodes.Add(node)
+
+			b.addAction(Action{
+				Type:   ActionType(build),
+				Target: node,
+				Units:  1,
+			})
+		}
+	}
+}
+
+func (b *Bot) extraHeat(avail int) {
+	b.category = ExtraHeat
+	b.env.profiler.check("bot:extra-heat")
+
+	if avail <= 0 {
+		return
+	}
+
+	// amount of rounds left in this game
+	gameRounds := (b.env.config.maxTicks - b.state.tick) / b.env.config.cycle
+
+	// calculate the maximum heat that would be needed to grow until the end of
+	// the game
+	maxHeat := b.rscRequired(gameRounds+2, Heat, b.tier.popChange.max)
+
+	if b.state.rsc[Heat] > maxHeat {
+		return
+	}
+
+	// wood reward/consumption per unit per tick
+	reward := b.avgReward(Wood)
+	consume := float64(b.env.config.campfire.wood) / float64(b.env.config.campfire.workTime+1)
+	sum := reward + consume
+
+	// current + possible allocated units
+	camp := b.state.rscActionCount[Heat]
+	lumb := b.state.rscActionCount[Wood]
+	total := camp + lumb + avail
+
+	// ideal setpoints
+	setCamp := int(consume / sum * float64(total))
+	setLumb := int(reward / sum * float64(total))
+
+	// send out camping units
+	if setCamp > camp {
+		units := setCamp - camp
+		// limit by available wood
+		availableWood := b.state.rsc[Wood] - int(float64(b.tier.rsc[Wood].max)*0.8)
+
+		if b.finalBudget[Wood] < availableWood {
+			availableWood = b.finalBudget[Wood]
+		}
+
+		maxUnits := availableWood / b.env.config.campfire.wood
+		maxUnits -= b.state.rscActionCount[Heat]
+
+		if maxUnits < units {
+			units = maxUnits
+		}
+
+		// limit by available units
+		if avail < units {
+			units = avail
+		}
+
+		if units > 0 {
+			b.gatherResource(Heat, units)
 		}
 	}
 
-	// track population
-	b.trackers.population.addRow(map[string]int{
-		"POPULATION":     b.state.population,
-		"AVAILABLE":      b.state.availableUnits,
-		"POST_AVAILABLE": available,
-	})
+	// send out lumbering units
+	if setLumb > lumb {
+		u := setLumb - lumb
+		// limit by available units
+		if avail < u {
+			u = avail
+		}
 
-	return todo
+		b.gatherResource(Wood, u)
+	}
+}
+
+func (b *Bot) extraGathering(avail int) {
+	b.category = ExtraGathering
+	b.env.profiler.check("bot:extra-gathering")
+
+	if avail <= 0 {
+		return
+	}
+
+	// resources to try and gather, ordered by importance
+	gather := []ResourceType{
+		Gold,
+		Stone,
+		Food,
+	}
+
+	// allocate units
+	for _, r := range gather {
+		// if no nodes of this resource are available, skip it
+		if len(b.state.rscOrdering[r]) == 0 {
+			continue
+		}
+
+		u := avail
+
+		// calculate max units that can be allocated
+		node := b.state.rscOrdering[r][0]
+		max := (b.tier.rsc[r].max - b.state.rsc[r]) / b.state.resources[node].reward
+		max -= b.state.rscActionCount[r]
+
+		if max < u {
+			u = max
+		}
+
+		// allocate
+		if u > 0 {
+			b.gatherResource(r, u)
+		}
+	}
 }
