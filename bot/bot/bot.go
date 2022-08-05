@@ -392,7 +392,7 @@ func (b *Bot) buildSquare(bld BuildingType, pos Position) mapset.Set[Position] {
 	}
 
 	for x := xmin; x <= xmax; x++ {
-		for y := ymin; y < ymax; y++ {
+		for y := ymin; y <= ymax; y++ {
 			square.Add(Position{
 				x: x,
 				y: y,
@@ -757,7 +757,7 @@ func (b *Bot) expansion(avail int) {
 				// calculate the territory claims
 				t := square.Intersect(b.state.unclaimed).Cardinality()
 
-				if w >= woodClaims && t >= nodeClaims {
+				if w > woodClaims || (w == woodClaims && t >= nodeClaims) {
 					woodClaims = w
 					nodeClaims = t
 					node = n

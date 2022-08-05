@@ -180,7 +180,7 @@ func main() {
 				// parse the raw state
 				state := parseState(&env, rawState)
 
-				log.Tracef("t:%v processing", state.tick)
+				log.Tracef("t%v: processing", state.tick)
 
 				// calculate actions to take
 				env.bot.updateState(&state)
