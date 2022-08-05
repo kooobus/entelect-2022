@@ -84,6 +84,8 @@ type Bot struct {
 	// keeps track of nodes already built on
 	// NOTE used because of engine not reporting available nodes correctly(?)
 	builtNodes mapset.Set[string]
+	// flag to indicate if we're currently burning for extra heat, used for hysteresis
+	burning bool
 }
 
 // returns a new bot to use
@@ -429,6 +431,9 @@ func (b *Bot) addAction(action Action) {
 		units:    action.Units,
 		endTick:  b.state.tick + duration,
 	})
+
+	// update the categories counter so that tracking is accurate
+	b.categories[b.category] += action.Units
 }
 
 // distributes units to gather the given resource
@@ -526,7 +531,6 @@ func (b *Bot) getActions() []Action {
 	// track various state attributes
 	b.trackers.rsc.addRow(b.state.rsc)
 	b.trackers.actions.addRow(b.state.actionCount)
-	b.trackers.categories.addRow(b.categories)
 
 	// PRIORITY 1: essential gathering
 	b.essentialGathering(b.available)
@@ -556,14 +560,14 @@ func (b *Bot) getActions() []Action {
 	}
 
 	// PRIORITY 3: expansion of territory
-	// TODO re-enable
-	// b.expansion(b.available)
+	b.expansion(b.available)
 
 	// PRIORITY 4: extra heat generation
-	b.extraHeat(b.capUnits(ExtraHeat, 0.5))
+	u := b.capUnits(ExtraHeat, 0.8)
+	b.extraHeat(u)
 
 	// PRIORITY 5: extra resource gathering
-	b.extraGathering(b.capUnits(ExtraGathering, 0.2))
+	b.extraGathering(b.capUnits(ExtraGathering, 0.1))
 
 	// track population
 	b.trackers.population.addRow(map[string]int{
@@ -571,6 +575,9 @@ func (b *Bot) getActions() []Action {
 		"AVAILABLE":      b.state.availableUnits,
 		"POST_AVAILABLE": b.available,
 	})
+
+	// track categories only after they've been updated with new unit counts
+	b.trackers.categories.addRow(b.categories)
 
 	return b.todo
 }
@@ -772,6 +779,7 @@ func (b *Bot) expansion(avail int) {
 	}
 }
 
+// TODO spikes going above unit cap when just gathering wood
 func (b *Bot) extraHeat(avail int) {
 	b.category = ExtraHeat
 	b.env.profiler.check("bot:extra-heat")
@@ -791,56 +799,94 @@ func (b *Bot) extraHeat(avail int) {
 		return
 	}
 
-	// wood reward/consumption per unit per tick
-	reward := b.avgReward(Wood)
-	consume := float64(b.env.config.campfire.wood) / float64(b.env.config.campfire.workTime+1)
-	sum := reward + consume
+	// calculate the hysteresis point for the wood threshold
+	const upper = 0.8
+	const lower = 0.7
 
-	// current + possible allocated units
-	camp := b.state.rscActionCount[Heat]
-	lumb := b.state.rscActionCount[Wood]
-	total := camp + lumb + avail
+	var thresh float64
+	if b.burning {
+		thresh = lower
+	} else {
+		thresh = upper
+	}
 
-	// ideal setpoints
-	setCamp := int(consume / sum * float64(total))
-	setLumb := int(reward / sum * float64(total))
+	// consider pending wood as well to smoothen out collection
+	botWood := b.state.rsc[Wood] + int(b.state.pendingRsc[Wood])
 
-	// send out camping units
-	if setCamp > camp {
-		units := setCamp - camp
-		// limit by available wood
-		availableWood := b.state.rsc[Wood] - int(float64(b.tier.rsc[Wood].max)*0.8)
+	// check if the bot has enough wood to be burning
+	if botWood < int(float64(b.tier.rsc[Wood].max)*thresh) {
+		// not enough wood to be burning, just send all units to gather wood
+		log.Tracef("t%v: only gathering wood", b.state.tick)
+		b.burning = false
 
+		b.gatherResource(Wood, avail)
+	} else {
+		//enough wood, burn 'em like there's no tomorrow
+		log.Tracef("t%v: balancing wood gathering/burning", b.state.tick)
+		b.burning = true
+
+		// wood reward/consumption per unit per tick
+		reward := b.avgReward(Wood)
+		consume := float64(b.env.config.campfire.wood) / float64(b.env.config.campfire.workTime+1)
+
+		// adjust reward/consume ratio based on feedback from actual current wood
+		targetWood := int(float64(b.tier.rsc[Wood].max) * (upper + 0.05))
+		err := float64(botWood-targetWood) / float64(targetWood)
+
+		// negative feedback on reward part of the ratio
+		reward *= 1.0 + (2.0 * err)
+		sum := reward + consume
+
+		// current + possible allocated units
+		camp := b.state.rscActionCount[Heat]
+		lumb := b.state.rscActionCount[Wood]
+		total := camp + lumb + avail
+
+		// ideal setpoints
+		setCamp := int(reward / sum * float64(total))
+		setLumb := int(consume / sum * float64(total))
+
+		// make sure we're not burning too much wood
+		availableWood := b.state.rsc[Wood]
 		if b.finalBudget[Wood] < availableWood {
 			availableWood = b.finalBudget[Wood]
 		}
 
-		maxUnits := availableWood / b.env.config.campfire.wood
-		maxUnits -= b.state.rscActionCount[Heat]
+		// send out camping units
+		if setCamp > camp {
+			units := setCamp - camp
 
-		if maxUnits < units {
-			units = maxUnits
+			// limit by available wood
+			maxUnits := availableWood / b.env.config.campfire.wood
+			maxUnits -= b.state.rscActionCount[Heat]
+
+			if maxUnits < units {
+				units = maxUnits
+			}
+
+			// limit by available units
+			if avail < units {
+				units = avail
+			}
+
+			if units > 0 {
+				b.gatherResource(Heat, units)
+				avail -= units
+			}
 		}
 
-		// limit by available units
-		if avail < units {
-			units = avail
-		}
+		// send out lumbering units
+		if setLumb > lumb {
+			units := setLumb - lumb
 
-		if units > 0 {
-			b.gatherResource(Heat, units)
-		}
-	}
+			// limit by available units
+			if avail < units {
+				units = avail
+			}
 
-	// send out lumbering units
-	if setLumb > lumb {
-		u := setLumb - lumb
-		// limit by available units
-		if avail < u {
-			u = avail
+			b.gatherResource(Wood, units)
+			avail -= units
 		}
-
-		b.gatherResource(Wood, u)
 	}
 }
 
