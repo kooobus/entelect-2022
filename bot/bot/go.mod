@@ -8,7 +8,7 @@ require (
 	github.com/google/uuid v1.3.0
 	github.com/philippseith/signalr v0.5.2
 	github.com/sirupsen/logrus v1.9.0
-	github.com/tidwall/gjson v1.14.1
+	github.com/tidwall/gjson v1.14.2
 	nhooyr.io/websocket v1.8.7
 )
 
