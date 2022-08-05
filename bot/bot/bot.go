@@ -4,7 +4,7 @@ import (
 	"container/heap"
 	"fmt"
 	"math"
-	"math/rand"
+	"sort"
 	"os"
 	"time"
 
@@ -563,11 +563,11 @@ func (b *Bot) getActions() []Action {
 	b.expansion(b.available)
 
 	// PRIORITY 4: extra heat generation
-	u := b.capUnits(ExtraHeat, 0.8)
+	u := b.capUnits(ExtraHeat, 0.7)
 	b.extraHeat(u)
 
 	// PRIORITY 5: extra resource gathering
-	b.extraGathering(b.capUnits(ExtraGathering, 0.1))
+	b.extraGathering(b.capUnits(ExtraGathering, 0.2))
 
 	// track population
 	b.trackers.population.addRow(map[string]int{
@@ -704,36 +704,41 @@ func (b *Bot) expansion(avail int) {
 		LumberMill,
 	}
 
-	// shuffle the options
-	rand.Shuffle(len(options), func(i, j int) {
-		options[i], options[j] = options[j], options[i]
-	})
-
-	// select the first building option that fits within the budget
-	found := false
-	var build BuildingType
-
-	for _, build = range options {
-		fits := true
-		config := b.env.config.buildings[build]
-
-		for rsc, cost := range config.baseCost {
+	// calculate the true cost for each building type
+	cost := make(map[BuildingType]map[ResourceType]int)
+	for _, build := range options {
+		cost[build] = make(map[ResourceType]int)
+		for rsc, c := range b.env.config.buildings[build].baseCost {
 			// calculate the true cost
-			cost += b.state.bldCount[build] * cost / 2
+			c += b.state.bldCount[build] * c / 2
+			cost[build][rsc] = c
+		}
+	}
 
-			if cost > budget[rsc] {
-				fits = false
-				break
+	// sort the building options by their cost
+	sort.Slice(options, func(i, j int) bool {
+		b1, b2 := options[i], options[j]
+		for r := range cost[b1] {
+			if cost[b1][r] > cost[b2][r] {
+				return false
 			}
 		}
 
-		if fits {
-			found = true
+		return true
+	})
+
+	// check if the cheapest building fits within our budget
+	build := options[0]
+	fits := true
+
+	for r, c := range cost[build] {
+		if budget[r] < c {
+			fits = false
 			break
 		}
 	}
 
-	if found {
+	if fits {
 		// building that fits within the budget selected, select the node
 		// to build on
 		node := ""
