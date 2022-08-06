@@ -6,5 +6,8 @@ RUN go build -o bot .
 
 FROM debian:11-slim
 
+ARG BUILD
+ENV BUILD=${BUILD:-latest}
+
 COPY --from=build /usr/src/bot /app/bot
 ENTRYPOINT /app/bot
