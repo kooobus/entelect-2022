@@ -675,6 +675,8 @@ func (b *Bot) scouting(avail int) {
 	}
 }
 
+// TODO increase building speed (multiple units?)
+// TODO prioritize expanding into middle of map
 func (b *Bot) expansion(avail int) {
 	b.env.profiler.check("bot:expansion")
 	b.category = Expansion
@@ -901,7 +903,6 @@ func (b *Bot) extraHeat(avail int) {
 			}
 
 			b.gatherResource(Wood, units)
-			avail -= units
 		}
 	}
 }
