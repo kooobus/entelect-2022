@@ -12,6 +12,8 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
+// TODO improve unit allocation efficiency
+
 // used in campfire actions
 const emptyUUID = "00000000-0000-0000-0000-000000000000"
 
@@ -750,8 +752,13 @@ func (b *Bot) expansion(avail int) {
 		// building that fits within the budget selected, select the node
 		// to build on
 		node := ""
-		woodClaims := 0
-		nodeClaims := 0
+		// best node score so far
+		best := []int{0, 0, 0, 0}
+
+		// quadrant that the bot lies in, used to steer building inwardly to map
+		middle := b.env.config.mapSize / 2
+		quadx := b.pos.x > middle
+		quady := b.pos.y > middle
 
 		unclaimedWood := b.state.rscPositions[Wood].Intersect(b.state.unclaimed)
 
@@ -764,22 +771,46 @@ func (b *Bot) expansion(avail int) {
 			// calculate positions around the building at this node
 			square := b.buildSquare(build, p)
 
-			// calculate the wood claims
-			w := square.Intersect(unclaimedWood).Cardinality()
-			if w >= woodClaims {
-				// calculate the territory claims
-				t := square.Intersect(b.state.unclaimed).Cardinality()
+			// quadrant that the node lies in relation to the bot
+			nodequadx := p.x > b.pos.x
+			nodequady := p.y > b.pos.y
 
-				if w > woodClaims || (w == woodClaims && t >= nodeClaims) {
-					woodClaims = w
-					nodeClaims = t
+			// building inward to the map (don't build in quadrant facing
+			// away from middle of the map
+			inward := 0
+			if quadx != nodequadx || quady != nodequady {
+				inward = 1
+			}
+
+			score := []int{
+				// wood claims
+				square.Intersect(unclaimedWood).Cardinality(),
+				// territory claims
+				square.Intersect(b.state.unclaimed).Cardinality(),
+				// prioritize inward building
+				inward,
+				// distance from the base
+				-p.distance(b.pos),
+			}
+
+			// compare the current node's score with the best
+			for i := range score {
+				if score[i] > best[i] {
 					node = n
+					best = score
+					break
+				} else if score[i] == best[i] {
+					continue
 				}
+
+				break
 			}
 		}
 
 		// check if there is anything left to claim, if there is send a
 		// unit to build
+		woodClaims := best[0]
+		nodeClaims := best[1]
 		if woodClaims > 0 || nodeClaims > 0 {
 			b.builtNodes.Add(node)
 

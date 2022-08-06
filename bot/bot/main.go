@@ -65,6 +65,7 @@ func (r *Receiver) ReceiveGameComplete(rawMsg json.RawMessage) {
 	}
 
 	// format the data
+	// TODO sort by placement
 	info := []string{"bot placements:", "---"}
 
 	for _, _bot := range raw["Players"].([]interface{}) {
