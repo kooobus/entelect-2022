@@ -260,7 +260,13 @@ func (b *Bot) avgReward(rsc ResourceType) float64 {
 	}
 
 	// calculate the mean reward for the current top 3 nodes
-	nodes := b.state.rscOrdering[rsc][:3]
+	const nodeCount = 3
+	end := len(b.state.rscOrdering[rsc])
+	if end > nodeCount {
+		end = nodeCount
+	}
+
+	nodes := b.state.rscOrdering[rsc][:end]
 	if len(nodes) == 0 {
 		return 0.0
 	}
@@ -805,6 +811,11 @@ func (b *Bot) extraHeat(avail int) {
 	// check if we reached the maximum heat, if so just gather as much wood as
 	// possible
 	if b.state.rsc[Heat] > maxHeat {
+		if len(b.state.rscOrdering[Wood]) == 0 {
+			// no wood left, just return
+			return
+		}
+
 		node := b.state.rscOrdering[Wood][0]
 		max := (b.tier.rsc[Wood].max - b.state.rsc[Wood]) / b.state.resources[node].reward
 		max -= b.state.rscActionCount[Wood]
