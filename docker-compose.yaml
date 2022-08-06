@@ -11,6 +11,13 @@ services:
       - ${PWD}/configs/logger.json:/app/logger/appsettings.json
       - ${PWD}/logs:/app/logger/logs
 
+  runner-build:
+    image: bitnami/dotnet-sdk:6
+    entrypoint: "sleep infinity"
+    profiles: [manual]
+    volumes:
+      - ../2022-Arctica:/app
+
   reference:
     build:
       context: reference
