@@ -800,7 +800,18 @@ func (b *Bot) extraHeat(avail int) {
 	// the game
 	maxHeat := b.rscRequired(gameRounds+2, Heat, b.tier.popChange.max)
 
+	// check if we reached the maximum heat, if so just gather as much wood as
+	// possible
 	if b.state.rsc[Heat] > maxHeat {
+		node := b.state.rscOrdering[Wood][0]
+		max := (b.tier.rsc[Wood].max - b.state.rsc[Wood]) / b.state.resources[node].reward
+		max -= b.state.rscActionCount[Wood]
+
+		if max < avail {
+			avail = max
+		}
+
+		b.gatherResource(Wood, avail)
 		return
 	}
 
