@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"time"
+	"strconv"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/philippseith/signalr"
@@ -46,8 +48,44 @@ func (r *Receiver) ReceiveBotState(rawState map[string]interface{}) {
 	r.states <- rawState
 }
 
-func (r *Receiver) ReceiveGameComplete(rawState json.RawMessage) {
-	// TODO print bot scores
+func (r *Receiver) ReceiveGameComplete(rawMsg json.RawMessage) {
+	// unqoute the string (engine is sending an escaped json string)
+	unq, err := strconv.Unquote(string(rawMsg))
+	if err != nil {
+		log.Error("something went wrong unquoting game complete data")
+		return
+	}
+
+	// unmarshall the unquoted string
+	raw := make(map[string]interface{})
+	err = json.Unmarshal([]byte(unq), &raw)
+	if err != nil {
+		log.Error("something went wrong parsing game complete data")
+		return
+	}
+
+	// format the data
+	info := []string{"bot placements:", "---"}
+
+	for _, _bot := range raw["Players"].([]interface{}) {
+		bot := _bot.(map[string]interface{})
+
+		lines := []string{
+			fmt.Sprintf("name: (%v) %v", bot["Placement"], bot["Nickname"]),
+			fmt.Sprintf("id: %v", bot["Id"]),
+			fmt.Sprintf("score: %v", bot["Score"]),
+			fmt.Sprintf("points: %v", bot["MatchPoints"]),
+			"---",
+		}
+
+		if bot["Id"].(string) == r.env.bot.id {
+			lines[0] = lines[0] + " (this bot)"
+		}
+
+		info = append(info, lines...)
+	}
+
+	log.Info(strings.Join(info, "\n"))
 }
 
 func (r *Receiver) Disconnect(rawState json.RawMessage) {
