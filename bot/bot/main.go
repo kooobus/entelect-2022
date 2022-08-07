@@ -8,6 +8,7 @@ import (
 	"time"
 	"strconv"
 	"strings"
+	"sort"
 
 	"github.com/google/uuid"
 	"github.com/philippseith/signalr"
@@ -64,10 +65,19 @@ func (r *Receiver) ReceiveGameComplete(rawMsg json.RawMessage) {
 		return
 	}
 
+	// sort the players by their placement
+	players := raw["Players"].([]interface{})
+	sort.Slice(players, func (i, j int) bool {
+		pi := int(players[i].(map[string]interface{})["Placement"].(float64))
+		pj := int(players[j].(map[string]interface{})["Placement"].(float64))
+
+		return pi < pj
+	})
+
 	// format the data
 	info := []string{"bot placements:", "---"}
 
-	for _, _bot := range raw["Players"].([]interface{}) {
+	for _, _bot := range players {
 		bot := _bot.(map[string]interface{})
 
 		lines := []string{
@@ -125,7 +135,7 @@ func main() {
 	log.Infof("using nickname %s", nickname)
 
 	// get the runner url
-	runner := os.Getenv("RUNNER_IPV4")
+	runner := strings.TrimPrefix(os.Getenv("RUNNER_IPV4"), "http://")
 	if runner == "" {
 		runner = "localhost"
 	}
