@@ -568,12 +568,11 @@ func (b *Bot) getActions() []Action {
 	// PRIORITY 3: expansion of territory
 	b.expansion(b.available)
 
-	// PRIORITY 4: extra heat generation
-	u := b.capUnits(ExtraHeat, 0.7)
-	b.extraHeat(u)
-
-	// PRIORITY 5: extra resource gathering
+	// PRIORITY 4: extra resource gathering
 	b.extraGathering(b.capUnits(ExtraGathering, 0.2))
+
+	// PRIORITY 5: extra heat generation
+	b.extraHeat(b.available)
 
 	// track population
 	b.trackers.population.addRow(map[string]int{
@@ -682,7 +681,6 @@ func (b *Bot) scouting(avail int) {
 }
 
 // TODO increase building speed (multiple units?)
-// TODO prioritize expanding into middle of map
 func (b *Bot) expansion(avail int) {
 	b.env.profiler.check("bot:expansion")
 	b.category = Expansion
@@ -954,6 +952,7 @@ func (b *Bot) extraGathering(avail int) {
 		// allocate
 		if u > 0 {
 			b.gatherResource(r, u)
+			avail -= u
 		}
 	}
 }
