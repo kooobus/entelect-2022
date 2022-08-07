@@ -4,8 +4,8 @@ import (
 	"container/heap"
 	"fmt"
 	"math"
-	"sort"
 	"os"
+	"sort"
 	"time"
 
 	mapset "github.com/deckarep/golang-set/v2"

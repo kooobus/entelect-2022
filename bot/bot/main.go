@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"time"
+	"sort"
 	"strconv"
 	"strings"
-	"sort"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/philippseith/signalr"
@@ -67,7 +67,7 @@ func (r *Receiver) ReceiveGameComplete(rawMsg json.RawMessage) {
 
 	// sort the players by their placement
 	players := raw["Players"].([]interface{})
-	sort.Slice(players, func (i, j int) bool {
+	sort.Slice(players, func(i, j int) bool {
 		pi := int(players[i].(map[string]interface{})["Placement"].(float64))
 		pj := int(players[j].(map[string]interface{})["Placement"].(float64))
 
@@ -83,7 +83,7 @@ func (r *Receiver) ReceiveGameComplete(rawMsg json.RawMessage) {
 		lines := []string{
 			fmt.Sprintf("name: (%v) %v", bot["Placement"], bot["Nickname"]),
 			fmt.Sprintf("id: %v", bot["Id"]),
-			fmt.Sprintf("score: %v", bot["Score"]),
+			fmt.Sprintf("score: %v", int(bot["Score"].(float64))),
 			fmt.Sprintf("points: %v", bot["MatchPoints"]),
 			"---",
 		}
