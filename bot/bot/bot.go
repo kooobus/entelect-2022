@@ -61,6 +61,7 @@ type Bot struct {
 		remainRsc  *Tracker[ResourceType, int]
 		population *Tracker[string, int]
 		actions    *Tracker[ActionType, int]
+		rscActions *Tracker[ResourceType, int]
 		categories *Tracker[ActionCategory, int]
 	}
 
@@ -102,6 +103,7 @@ func newBot(env *Environment) *Bot {
 	bot.trackers.minRsc = newTracker[ResourceType, int](env, RESOURCES, RESOURCES_STR)
 	bot.trackers.pendingRsc = newTracker[ResourceType, float64](env, RESOURCES, RESOURCES_STR)
 	bot.trackers.remainRsc = newTracker[ResourceType, int](env, RESOURCES, RESOURCES_STR)
+	bot.trackers.rscActions = newTracker[ResourceType, int](env, RESOURCES, RESOURCES_STR)
 	// population characteristics
 	pop := []string{"POPULATION", "AVAILABLE", "POST_AVAILABLE"}
 	bot.trackers.population = newTracker[string, int](env, pop, pop)
@@ -133,6 +135,7 @@ func (b *Bot) exportTrackers() {
 	b.trackers.minRsc.export(dir + "/min-rsc")
 	b.trackers.pendingRsc.export(dir + "/pending-rsc")
 	b.trackers.remainRsc.export(dir + "/remaining-rsc")
+	b.trackers.rscActions.export(dir + "/rsc-actions")
 	b.trackers.population.export(dir + "/population")
 	b.trackers.actions.export(dir + "/actions")
 	b.trackers.categories.export(dir + "/categories")
@@ -537,6 +540,7 @@ func (b *Bot) getActions() []Action {
 	// track various state attributes
 	b.trackers.rsc.addRow(b.state.rsc)
 	b.trackers.actions.addRow(b.state.actionCount)
+	b.trackers.rscActions.addRow(b.state.rscActionCount)
 
 	// PRIORITY 1: essential gathering
 	b.essentialGathering(b.available)
@@ -790,7 +794,6 @@ func (b *Bot) expansion(avail int) {
 	}
 }
 
-// TODO spikes going above unit cap when just gathering wood
 func (b *Bot) extraHeat(avail int) {
 	b.category = ExtraHeat
 	b.env.profiler.check("bot:extra-heat")
