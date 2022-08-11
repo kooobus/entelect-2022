@@ -21,6 +21,7 @@ services:
   reference:
     build:
       context: reference
+    entrypoint: sleep infinity
     depends_on:
       - runner
     environment:
