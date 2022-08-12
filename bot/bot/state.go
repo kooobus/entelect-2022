@@ -398,6 +398,7 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 
 		if a.atype == StartCampfire {
 			s.pendingRsc[Heat] += float64(ticks*a.units) * cfReward
+			// TODO include wood in pending
 		} else if rsc, ok := s.resources[a.target]; ok {
 			s.pendingRsc[rsc.rtype] += float64(ticks*a.units) * rsc.rewardPerTick
 		}

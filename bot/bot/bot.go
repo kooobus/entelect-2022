@@ -506,22 +506,6 @@ func (b *Bot) gatherResource(rsc ResourceType, units int) {
 	}
 }
 
-func (b *Bot) capUnits(category ActionCategory, fraction float64) int {
-	budget := int(float64(b.state.population) * fraction)
-	// remove already allocated units from the budget
-	budget -= b.categories[category]
-
-	if budget < 0 {
-		budget = 0
-	}
-
-	if budget < b.available {
-		return budget
-	}
-
-	return b.available
-}
-
 func (b *Bot) getActions() []Action {
 	// available gets updated as actions are queued
 	b.available = b.state.availableUnits
@@ -573,7 +557,7 @@ func (b *Bot) getActions() []Action {
 	b.expansion(b.available)
 
 	// PRIORITY 4: extra resource gathering
-	b.extraGathering(b.capUnits(ExtraGathering, 0.2))
+	b.extraGathering(b.available)
 
 	// PRIORITY 5: extra heat generation
 	b.extraHeat(b.available)
@@ -684,15 +668,53 @@ func (b *Bot) scouting(avail int) {
 	}
 }
 
-// TODO increase building speed (multiple units?)
 func (b *Bot) expansion(avail int) {
 	b.env.profiler.check("bot:expansion")
 	b.category = Expansion
 
-	// NOTE limiting to one unit building at a time, simplifies the building
-	// logic and spreads things out a bit
-	if avail <= 0 || b.categories[Expansion] > 0 {
+	if avail <= 0 {
 		return
+	}
+
+	// calculate the pending attributes due to builders already sent out
+	pending := struct {
+		territory mapset.Set[Position]
+		cost      map[ResourceType]int
+		count     map[BuildingType]int
+	}{}
+
+	pending.territory = mapset.NewSet[Position]()
+	pending.cost = make(map[ResourceType]int)
+	pending.count = make(map[BuildingType]int)
+
+	for _, action := range b.state.pending {
+		// check if it's a building action
+		switch action.atype {
+		case BuildQuarry:
+		case BuildFarmersGuild:
+		case BuildLumberMill:
+
+		default:
+			continue
+		}
+
+		build := BuildingType(action.atype)
+		node := action.target
+
+		// update the pending territory
+		pending.territory = pending.territory.Union(
+			b.buildSquare(build, b.state.availableNodes[node]),
+		)
+
+		// calculate a new true cost and update the pending cost
+		for rsc, c := range b.env.config.buildings[build].baseCost {
+			// calculate the true cost
+			c += (b.state.bldCount[build] + pending.count[build]) * c / 2
+			pending.cost[rsc] += c
+		}
+
+		// update the pending count
+		pending.count[build]++
 	}
 
 	// calculate building budget
@@ -701,6 +723,8 @@ func (b *Bot) expansion(avail int) {
 	for _, r := range RESOURCES {
 		// first limit by the tier resource constrains/consumption req
 		budget[r] = b.state.rsc[r] - b.nextTier.rsc[r].min
+		// remove pending cost
+		budget[r] -= pending.cost[r]
 		// then by the final budget
 		if b.finalBudget[r] < budget[r] {
 			budget[r] = b.finalBudget[r]
@@ -719,8 +743,8 @@ func (b *Bot) expansion(avail int) {
 	for _, build := range options {
 		cost[build] = make(map[ResourceType]int)
 		for rsc, c := range b.env.config.buildings[build].baseCost {
-			// calculate the true cost
-			c += b.state.bldCount[build] * c / 2
+			// calculate the true cost (including pending buildings)
+			c += (b.state.bldCount[build] + pending.count[build]) * c / 2
 			cost[build][rsc] = c
 		}
 	}
@@ -755,10 +779,13 @@ func (b *Bot) expansion(avail int) {
 		woodClaims := 0
 		nodeClaims := 0
 
-		unclaimedWood := b.state.rscPositions[Wood].Intersect(b.state.unclaimed)
+		// calculate the unclaimed territory (taking into account the pending
+		// territory)
+		unclaimed := b.state.unclaimed.Difference(pending.territory)
+		unclaimedWood := b.state.rscPositions[Wood].Intersect(unclaimed)
 
 		for n, p := range b.state.availableNodes {
-			// ignore nodes already built on
+			// ignore nodes pending/already built on
 			if b.builtNodes.Contains(n) {
 				continue
 			}
@@ -770,7 +797,7 @@ func (b *Bot) expansion(avail int) {
 			w := square.Intersect(unclaimedWood).Cardinality()
 			if w >= woodClaims {
 				// calculate the territory claims
-				t := square.Intersect(b.state.unclaimed).Cardinality()
+				t := square.Intersect(unclaimed).Cardinality()
 
 				if w > woodClaims || (w == woodClaims && t >= nodeClaims) {
 					woodClaims = w
@@ -864,6 +891,7 @@ func (b *Bot) extraHeat(avail int) {
 		err := float64(botWood-targetWood) / float64(targetWood)
 
 		// negative feedback on reward part of the ratio
+		// TODO this feedback isn't working correctly
 		reward *= 1.0 + (2.0 * err)
 		sum := reward + consume
 
