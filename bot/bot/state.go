@@ -391,16 +391,19 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 	// calculate the pending resources
 	env.profiler.check("state:resources:pending")
 	s.pendingRsc = make(map[ResourceType]float64)
-	cfReward := float64(env.config.campfire.reward) / float64(env.config.campfire.workTime+1)
+	cfWork := float64(env.config.campfire.workTime + 1)
+	cfReward := float64(env.config.campfire.reward) / cfWork
+	cfCost := float64(env.config.campfire.wood) / cfWork
 
 	for _, a := range s.pending {
 		ticks := s.tick - a.startTick
+		effective := float64(ticks * a.units)
 
 		if a.atype == StartCampfire {
-			s.pendingRsc[Heat] += float64(ticks*a.units) * cfReward
-			// TODO include wood in pending
+			s.pendingRsc[Heat] += effective * cfReward
+			s.pendingRsc[Wood] -= effective * cfCost
 		} else if rsc, ok := s.resources[a.target]; ok {
-			s.pendingRsc[rsc.rtype] += float64(ticks*a.units) * rsc.rewardPerTick
+			s.pendingRsc[rsc.rtype] += effective * rsc.rewardPerTick
 		}
 	}
 

@@ -883,16 +883,29 @@ func (b *Bot) extraHeat(avail int) {
 		b.burning = true
 
 		// wood reward/consumption per unit per tick
-		reward := b.avgReward(Wood)
+
+		// calculate average wood reward based on pending actions
+		nodes := mapset.NewSet[string]()
+		for _, action := range b.state.pending {
+			if action.atype == Lumber {
+				nodes.Add(action.target)
+			}
+		}
+
+		var reward float64
+		if count := nodes.Cardinality(); count > 0 {
+			for _, node := range nodes.ToSlice() {
+				if rn := b.state.resources[node]; rn != nil {
+					reward += rn.rewardPerTick
+				}
+			}
+
+			reward /= float64(count)
+		} else {
+			reward = b.avgReward(Wood)
+		}
+
 		consume := float64(b.env.config.campfire.wood) / float64(b.env.config.campfire.workTime+1)
-
-		// adjust reward/consume ratio based on feedback from actual current wood
-		targetWood := int(float64(b.tier.rsc[Wood].max) * (upper + 0.05))
-		err := float64(botWood-targetWood) / float64(targetWood)
-
-		// negative feedback on reward part of the ratio
-		// TODO this feedback isn't working correctly
-		reward *= 1.0 + (2.0 * err)
 		sum := reward + consume
 
 		// current + possible allocated units
