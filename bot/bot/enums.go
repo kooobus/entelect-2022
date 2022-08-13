@@ -11,6 +11,8 @@ const (
 	BuildQuarry       ActionType = 6
 	BuildFarmersGuild ActionType = 7
 	BuildLumberMill   ActionType = 8
+	BuildOutpost      ActionType = 9
+	BuildRoad         ActionType = 10
 )
 
 var ACTIONS = []ActionType{
@@ -22,6 +24,8 @@ var ACTIONS = []ActionType{
 	BuildQuarry,
 	BuildFarmersGuild,
 	BuildLumberMill,
+	BuildOutpost,
+	BuildRoad,
 }
 
 var ACTIONS_STR = []string{
@@ -33,6 +37,8 @@ var ACTIONS_STR = []string{
 	"QUARRY",
 	"FARMERS_GUILD",
 	"LUMBER_MILL",
+	"OUTPOST",
+	"ROAD",
 }
 
 func (a ActionType) String() string {
@@ -76,6 +82,8 @@ const (
 	Quarry       BuildingType = 6
 	FarmersGuild BuildingType = 7
 	LumberMill   BuildingType = 8
+	Outpost      BuildingType = 9
+	Road         BuildingType = 10
 )
 
 type ActionCategory int

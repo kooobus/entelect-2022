@@ -1,12 +1,12 @@
 FROM bitnami/dotnet-sdk:6
 
-ARG RELEASE=2022.2.2
+ARG RELEASE=2022.3.0
 
 RUN \
   # download starter pack \
   wget https://github.com/EntelectChallenge/2022-Arctica/releases/download/$RELEASE/starter-pack.zip -O /tmp/starter-pack.zip && \
   # unzip starter pack \
-  unzip /tmp/starter-pack.zip -d /tmp/starter-pack && \
+  unzip /tmp/starter-pack.zip -d /tmp && \
   # move the relevant files into /app \
   cd /tmp/starter-pack; mv runner-publish /app/runner; mv engine-publish /app/engine; mv logger-publish /app/logger && \
   # remove unused starter pack files \

@@ -427,7 +427,7 @@ func (b *Bot) addAction(action Action) {
 		duration = b.state.resources[action.Target].duration
 	case StartCampfire:
 		duration = b.env.config.campfire.workTime + 1
-	case BuildQuarry, BuildFarmersGuild, BuildLumberMill:
+	case BuildQuarry, BuildFarmersGuild, BuildLumberMill, BuildOutpost, BuildRoad:
 		duration = b.pos.distance(b.state.availableNodes[action.Target])
 		duration += b.env.config.buildings[BuildingType(action.Type)].buildTime + 1
 	default:
@@ -693,6 +693,8 @@ func (b *Bot) expansion(avail int) {
 		case BuildQuarry:
 		case BuildFarmersGuild:
 		case BuildLumberMill:
+		case BuildOutpost:
+		case BuildRoad:
 
 		default:
 			continue
@@ -736,6 +738,7 @@ func (b *Bot) expansion(avail int) {
 		Quarry,
 		FarmersGuild,
 		LumberMill,
+		Outpost,
 	}
 
 	// calculate the true cost for each building type
