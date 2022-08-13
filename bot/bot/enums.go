@@ -83,7 +83,7 @@ const (
 	FarmersGuild BuildingType = 7
 	LumberMill   BuildingType = 8
 	Outpost      BuildingType = 9
-	Road         BuildingType = 10
+	Road         BuildingType = 10 //nolint:deadcode
 )
 
 type ActionCategory int

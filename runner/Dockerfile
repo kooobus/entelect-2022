@@ -1,10 +1,10 @@
 FROM bitnami/dotnet-sdk:6
 
-ARG RELEASE=2022.3.0
+ARG RELEASE=p3-crash-fix
 
 RUN \
   # download starter pack \
-  wget https://github.com/EntelectChallenge/2022-Arctica/releases/download/$RELEASE/starter-pack.zip -O /tmp/starter-pack.zip && \
+  wget https://github.com/kobus-v-schoor/2022-Arctica/releases/download/$RELEASE/starter-pack.zip -O /tmp/starter-pack.zip && \
   # unzip starter pack \
   unzip /tmp/starter-pack.zip -d /tmp && \
   # move the relevant files into /app \
