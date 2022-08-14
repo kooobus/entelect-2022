@@ -149,6 +149,12 @@ type State struct {
 	pendingRsc map[ResourceType]float64
 	// claimed territory (this bot)
 	territory mapset.Set[Position]
+	// claimed territory (other bots)
+	otherTerritory mapset.Set[Position]
+	// inner edges (territory of this bot bordering on other bots' territory)
+	innerEdges mapset.Set[Position]
+	// outer edges (territory of other bots bordering on this bot's territory)
+	outerEdges mapset.Set[Position]
 	// count of each action type being performed
 	actionCount map[ActionType]int
 	// count of each resource type being retrieved
@@ -263,6 +269,7 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 	// iterate through all the bot states and parse the relevant bits
 	env.profiler.check("state:bot")
 	s.claimed = mapset.NewSet[Position]()
+	s.otherTerritory = mapset.NewSet[Position]()
 
 	for _, _rawBot := range rawState["bots"].(uarray) {
 		rawBot := _rawBot.(umap)
@@ -280,8 +287,9 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 		// add to the total claimed set
 		s.claimed = s.claimed.Union(territory)
 
-		// rest of the stuff is for this bot only
+		// check if this is another bot, if so skip the rest of this block
 		if rawBot["id"].(string) != env.bot.id {
+			s.otherTerritory = s.otherTerritory.Union(territory)
 			continue
 		}
 
@@ -343,6 +351,40 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 			s.pending[i] = action
 		}
 	}
+
+	// calculate inner edges (edges of this bot's territory bordering on other
+	// bot's territory)
+	// TODO calculate a hash and cache the edges?
+	env.profiler.check("state:bot:inner-edges")
+	edges := mapset.NewSet[Position]()
+	for _, pos := range s.otherTerritory.ToSlice() {
+		for x := pos.x - 1; x <= pos.x+1; x++ {
+			for y := pos.y - 1; y <= pos.y+1; y++ {
+				edges.Add(Position{
+					x: x,
+					y: y,
+				})
+			}
+		}
+	}
+
+	s.innerEdges = edges.Difference(s.otherTerritory).Intersect(s.territory)
+
+	// calculate outer edges (edges of other bots' territory bordering on ours)
+	env.profiler.check("state:bot:outer-edges")
+	edges = mapset.NewSet[Position]()
+	for _, pos := range s.territory.ToSlice() {
+		for x := pos.x - 1; x <= pos.x+1; x++ {
+			for y := pos.y - 1; y <= pos.y+1; y++ {
+				edges.Add(Position{
+					x: x,
+					y: y,
+				})
+			}
+		}
+	}
+
+	s.outerEdges = edges.Difference(s.territory).Intersect(s.otherTerritory)
 
 	// remove depleted resource nodes and add building buffs where necessary
 	env.profiler.check("state:resources:post")
