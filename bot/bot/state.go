@@ -337,9 +337,6 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 			})
 		}
 
-		// add to the total claimed set
-		s.claimed = s.claimed.Union(territory)
-
 		// check if this is another bot, if so skip the rest of this block
 		if rawBot["id"].(string) != env.bot.id {
 			s.otherTerritory = s.otherTerritory.Union(territory)
@@ -404,6 +401,9 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 			s.pending[i] = action
 		}
 	}
+
+	// calculate the total claimed territory
+	s.claimed = s.otherTerritory.Union(s.territory)
 
 	// calculate inner edges (edges of this bot's territory bordering on other
 	// bot's territory)

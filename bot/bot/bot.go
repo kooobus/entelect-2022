@@ -63,6 +63,7 @@ type Bot struct {
 		actions    *Tracker[ActionType, int]
 		rscActions *Tracker[ResourceType, int]
 		categories *Tracker[ActionCategory, int]
+		edges      *Tracker[string, int]
 	}
 
 	state *State
@@ -111,6 +112,9 @@ func newBot(env *Environment) *Bot {
 	bot.trackers.actions = newTracker[ActionType, int](env, ACTIONS, ACTIONS_STR)
 	// action categories
 	bot.trackers.categories = newTracker[ActionCategory, int](env, CATEGORIES, CATEGORIES_STR)
+	// edge tracking
+	edges := []string{"INNER", "OUTER"}
+	bot.trackers.edges = newTracker[string, int](env, edges, edges)
 
 	return bot
 }
@@ -139,6 +143,7 @@ func (b *Bot) exportTrackers() {
 	b.trackers.population.export(dir + "/population")
 	b.trackers.actions.export(dir + "/actions")
 	b.trackers.categories.export(dir + "/categories")
+	b.trackers.edges.export(dir + "/edges")
 }
 
 func (b *Bot) updateState(s *State) {
@@ -525,6 +530,10 @@ func (b *Bot) getActions() []Action {
 	b.trackers.rsc.addRow(b.state.rsc)
 	b.trackers.actions.addRow(b.state.actionCount)
 	b.trackers.rscActions.addRow(b.state.rscActionCount)
+	b.trackers.edges.addRow(map[string]int{
+		"INNER": b.state.innerEdges.Cardinality(),
+		"OUTER": b.state.outerEdges.Cardinality(),
+	})
 
 	// PRIORITY 1: essential gathering
 	b.essentialGathering(b.available)
