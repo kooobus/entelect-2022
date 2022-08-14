@@ -768,6 +768,7 @@ func (b *Bot) expansion(avail int) {
 	build := options[0]
 	fits := true
 
+	// TODO check main blocker resource for building
 	for r, c := range cost[build] {
 		if budget[r] < c {
 			fits = false

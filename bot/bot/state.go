@@ -355,10 +355,14 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 
 		// check resource has a buff building
 		if bld, ok := rsc.buffBuilding(); ok {
-			// check resource is in the bot's territory
+			// check resource is in this bot's territory, or if not, if it's in
+			// another bot's territory
 			if s.territory.Contains(rsc.pos) {
 				// increase the reward by the buff building bonus
 				rsc.reward += s.bldCount[bld] * env.config.buildings[bld].bonus
+			} else if s.claimed.Contains(rsc.pos) {
+				// decrease the reward by the debuff penalty
+				rsc.reward = int(float64(rsc.reward) * 0.7)
 			}
 		}
 
