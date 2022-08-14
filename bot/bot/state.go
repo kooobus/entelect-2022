@@ -1,6 +1,7 @@
 package main
 
 import (
+	"hash/maphash"
 	"math"
 	"sort"
 
@@ -99,6 +100,10 @@ var strToResource = map[string]ResourceType{
 // updated once map size is received
 var allPositions = mapset.NewSet[Position]()
 
+// hash for territory edge calculations
+var terrHasher maphash.Hash
+var edgeCache = make(map[uint64]*mapset.Set[Position])
+
 // action currently queued to be executed by the engine
 type PendingAction struct {
 	// action type
@@ -159,6 +164,54 @@ type State struct {
 	actionCount map[ActionType]int
 	// count of each resource type being retrieved
 	rscActionCount map[ResourceType]int
+}
+
+// calculates the edges of outer territory bordering on inner territory and
+// stores it in dest
+// TODO be on the lookout for collision errors
+func calcEdges(inner, outer, dest *mapset.Set[Position]) {
+	// sort the inner territory so that we can calculate a stable hash
+	territory := (*inner).ToSlice()
+	sort.Slice(territory, func(i, j int) bool {
+		p1, p2 := territory[i], territory[j]
+		if p1.x == p2.x {
+			return p1.y < p2.y
+		}
+
+		return p1.x < p2.x
+	})
+
+	// calculate the inner territory hash
+	terrHasher.Reset()
+	for _, pos := range territory {
+		terrHasher.Write([]byte{byte(pos.x), byte(pos.y)}) //nolint:errcheck
+	}
+
+	hash := terrHasher.Sum64()
+
+	// check if the edges has already been calculated and cached
+	var edges mapset.Set[Position]
+	if e, ok := edgeCache[hash]; ok {
+		edges = *e
+	} else {
+		// calculate all the territory edges
+		edges = mapset.NewSet[Position]()
+		for _, pos := range territory {
+			for x := pos.x - 1; x <= pos.x+1; x++ {
+				for y := pos.y - 1; y <= pos.y+1; y++ {
+					edges.Add(Position{
+						x: x,
+						y: y,
+					})
+				}
+			}
+		}
+
+		edgeCache[hash] = &edges
+	}
+
+	// calculate the edge intersection
+	*dest = edges.Intersect(*outer)
 }
 
 func parseState(env *Environment, rawState map[string]interface{}) State {
@@ -354,37 +407,12 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 
 	// calculate inner edges (edges of this bot's territory bordering on other
 	// bot's territory)
-	// TODO calculate a hash and cache the edges?
 	env.profiler.check("state:bot:inner-edges")
-	edges := mapset.NewSet[Position]()
-	for _, pos := range s.otherTerritory.ToSlice() {
-		for x := pos.x - 1; x <= pos.x+1; x++ {
-			for y := pos.y - 1; y <= pos.y+1; y++ {
-				edges.Add(Position{
-					x: x,
-					y: y,
-				})
-			}
-		}
-	}
-
-	s.innerEdges = edges.Difference(s.otherTerritory).Intersect(s.territory)
+	calcEdges(&s.otherTerritory, &s.territory, &s.innerEdges)
 
 	// calculate outer edges (edges of other bots' territory bordering on ours)
 	env.profiler.check("state:bot:outer-edges")
-	edges = mapset.NewSet[Position]()
-	for _, pos := range s.territory.ToSlice() {
-		for x := pos.x - 1; x <= pos.x+1; x++ {
-			for y := pos.y - 1; y <= pos.y+1; y++ {
-				edges.Add(Position{
-					x: x,
-					y: y,
-				})
-			}
-		}
-	}
-
-	s.outerEdges = edges.Difference(s.territory).Intersect(s.otherTerritory)
+	calcEdges(&s.territory, &s.otherTerritory, &s.outerEdges)
 
 	// remove depleted resource nodes and add building buffs where necessary
 	env.profiler.check("state:resources:post")
