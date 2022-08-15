@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/google/uuid"
 	"github.com/philippseith/signalr"
 	log "github.com/sirupsen/logrus"
@@ -45,7 +46,11 @@ func (r *Receiver) ReceiveConfigValues(rawConfig json.RawMessage) {
 }
 
 func (r *Receiver) ReceiveBotState(rawState map[string]interface{}) {
-	// TODO profile unmarshalling of json
+	// read the tick this update was sent
+	tick := int(rawState["world"].(map[string]interface{})["currentTick"].(float64))
+	// add the tick to the set of received ticks
+	r.env.received.Add(tick)
+
 	r.states <- rawState
 }
 
@@ -173,6 +178,9 @@ func main() {
 	env.profiler = newProfiler(&env)
 	env.bot = newBot(&env)
 
+	env.received = mapset.NewSet[int]()
+	env.covered = mapset.NewSet[int]()
+
 	// raw states will be sent on this channel
 	states := make(chan map[string]interface{})
 
@@ -225,6 +233,16 @@ func main() {
 		select {
 		case rawState, active = <-states:
 			if active {
+				// read the tick before attempting to parse and process the state
+				tick := int(rawState["world"].(map[string]interface{})["currentTick"].(float64))
+
+				// check if this tick has already been covered, if so it means
+				// we missed the tick. don't attempt to process it.
+				if env.covered.Contains(tick) {
+					log.Warningf("t%v: tick skipped", tick)
+					continue
+				}
+
 				// parse the raw state
 				state := parseState(&env, rawState)
 
@@ -255,6 +273,9 @@ func main() {
 						log.Warningf("error sending action, error: %v", ir.Error)
 					}
 				}
+
+				// using clone so that the read is sync'ed
+				env.covered = env.received.Clone()
 			}
 
 		case <-time.After(1 * time.Second):
