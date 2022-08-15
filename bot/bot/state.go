@@ -362,7 +362,7 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 				rsc.reward += s.bldCount[bld] * env.config.buildings[bld].bonus
 			} else if s.claimed.Contains(rsc.pos) {
 				// decrease the reward by the debuff penalty
-				rsc.reward = int(float64(rsc.reward) * 0.7)
+				rsc.reward = int(math.RoundToEven(float64(rsc.reward) * 0.7))
 			}
 		}
 
