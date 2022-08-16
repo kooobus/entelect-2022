@@ -6,13 +6,15 @@ import os
 from tqdm import tqdm
 
 log = sys.argv[1]
-print('cleaning', log)
+step = 1 if len(sys.argv) <= 2 else int(sys.argv[2])
+
+print('cleaning', log, 'with a step of', step)
 
 delete = set([
     'PopulationTiers',
 
     'World/Map/ScoutTowers/Nodes',
-    'World/Map/ScoutTowers/TerritoryNodes',
+    'World/Map/ScoutTowers/Territory',
     'World/Map/ScoutTowers/Id',
 
     'World/Map/Nodes/TerritoryBase',
@@ -23,6 +25,7 @@ delete = set([
     'World/Map/Nodes/MaxResourceAmount',
     'World/Map/Nodes/Reward',
     'World/Map/Nodes/MaxUnits',
+    'World/Map/Territory',
 
     'Bots/CurrentTierLevel',
     'Bots/Position',
@@ -56,7 +59,7 @@ def check(d, path=[]):
         for key in to_delete:
             del d[key]
 
-check(data)
+check(data[::step])
 
 dirname = os.path.dirname(log)
 fname, ext = os.path.splitext(os.path.basename(log))
@@ -64,4 +67,4 @@ fname, ext = os.path.splitext(os.path.basename(log))
 new_path = f'{dirname}/{fname}_clean{ext}'
 
 with open(new_path, 'w') as f:
-    json.dump(data, f)
+    json.dump(data[::step], f)
