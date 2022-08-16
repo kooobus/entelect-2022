@@ -1,6 +1,6 @@
 FROM bitnami/dotnet-sdk:6
 
-ARG RELEASE=2022.3.3
+ARG RELEASE=2022.3.4
 
 RUN \
   # download starter pack \
