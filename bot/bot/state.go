@@ -20,6 +20,11 @@ func (p *Position) distance(other Position) int {
 	return int(math.RoundToEven(math.Sqrt(float64(dx*dx + dy*dy))))
 }
 
+type Occupancy struct {
+	pressure int
+	units    int
+}
+
 type ScoutTower struct {
 	pos     Position
 	scouted bool
@@ -160,6 +165,8 @@ type State struct {
 	innerEdges mapset.Set[Position]
 	// outer edges (territory of other bots bordering on this bot's territory)
 	outerEdges mapset.Set[Position]
+	// maps positions -> bots -> occupancy
+	occupancy map[Position]map[string]Occupancy
 	// count of each action type being performed
 	actionCount map[ActionType]int
 	// count of each resource type being retrieved
@@ -323,18 +330,38 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 	env.profiler.check("state:bot")
 	s.claimed = mapset.NewSet[Position]()
 	s.otherTerritory = mapset.NewSet[Position]()
+	s.occupancy = make(
+		map[Position]map[string]Occupancy,
+		env.config.mapSize*env.config.mapSize,
+	)
 
 	for _, _rawBot := range rawState["bots"].(uarray) {
 		rawBot := _rawBot.(umap)
 
-		// convert bot's territory to set
+		// convert bot's territory to set and update the list of occupancies
 		territory := mapset.NewSet[Position]()
 
-		for _, pos := range rawBot["territory"].(uarray) {
-			territory.Add(Position{
-				x: int(pos.(umap)["x"].(float64)),
-				y: int(pos.(umap)["y"].(float64)),
-			})
+		for _, _t := range rawBot["territory"].(uarray) {
+			t := _t.(umap)
+
+			pos := Position{
+				x: int(t["x"].(float64)),
+				y: int(t["y"].(float64)),
+			}
+
+			// store the occupancy for each occupant of this territory node
+			s.occupancy[pos] = make(map[string]Occupancy)
+			for _, _occ := range t["occupants"].(uarray) {
+				occ := _occ.(umap)
+
+				s.occupancy[pos][occ["botId"].(string)] = Occupancy{
+					units:    int(occ["count"].(float64)),
+					pressure: int(occ["pressure"].(float64)),
+				}
+			}
+
+			// add the position to the bot's territory
+			territory.Add(pos)
 		}
 
 		// check if this is another bot, if so skip the rest of this block
