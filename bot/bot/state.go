@@ -167,6 +167,8 @@ type State struct {
 	outerEdges mapset.Set[Position]
 	// maps positions -> bots -> occupancy
 	occupancy map[Position]map[string]Occupancy
+	// maps positions to their node ids
+	positionIDs map[Position]string
 	// count of each action type being performed
 	actionCount map[ActionType]int
 	// count of each resource type being retrieved
@@ -334,6 +336,10 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 		map[Position]map[string]Occupancy,
 		env.config.mapSize*env.config.mapSize,
 	)
+	s.positionIDs = make(
+		map[Position]string,
+		env.config.mapSize*env.config.mapSize,
+	)
 
 	for _, _rawBot := range rawState["bots"].(uarray) {
 		rawBot := _rawBot.(umap)
@@ -362,6 +368,8 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 
 			// add the position to the bot's territory
 			territory.Add(pos)
+			// map the position to its id
+			s.positionIDs[pos] = t["nodeOnLand"].(string)
 		}
 
 		// check if this is another bot, if so skip the rest of this block
