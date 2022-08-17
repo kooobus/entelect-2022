@@ -167,8 +167,12 @@ type State struct {
 	outerEdges mapset.Set[Position]
 	// maps positions -> bots -> occupancy
 	occupancy map[Position]map[string]Occupancy
-	// maps positions to their node ids
-	positionIDs map[Position]string
+	// units on their way to occupy land
+	pendingOccupants map[string]int
+	// maps land node positions to their ids
+	landIDs map[Position]string
+	// maps land node ids to their positions
+	landPositions map[string]Position
 	// count of each action type being performed
 	actionCount map[ActionType]int
 	// count of each resource type being retrieved
@@ -338,8 +342,12 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 		map[Position]map[string]Occupancy,
 		env.config.mapSize*env.config.mapSize,
 	)
-	s.positionIDs = make(
+	s.landIDs = make(
 		map[Position]string,
+		env.config.mapSize*env.config.mapSize,
+	)
+	s.landPositions = make(
+		map[string]Position,
 		env.config.mapSize*env.config.mapSize,
 	)
 	occupierCount := make(map[string]int)
@@ -377,7 +385,9 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 			// add the position to the bot's territory
 			territory.Add(pos)
 			// map the position to its id
-			s.positionIDs[pos] = t["nodeOnLand"].(string)
+			id := t["nodeOnLand"].(string)
+			s.landIDs[pos] = id
+			s.landPositions[id] = pos
 		}
 
 		// check if this is another bot, if so skip the rest of this block
@@ -447,6 +457,14 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 
 	// calculate the occupier count
 	s.occupierCount = occupierCount[env.bot.id]
+
+	// calculate the pending occupants
+	s.pendingOccupants = make(map[string]int)
+	for _, action := range s.pending {
+		if action.atype == OccupyLand {
+			s.pendingOccupants[action.target] += action.units
+		}
+	}
 
 	// calculate the total claimed territory
 	s.claimed = s.otherTerritory.Union(s.territory)

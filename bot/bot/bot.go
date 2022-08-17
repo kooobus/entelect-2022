@@ -439,6 +439,8 @@ func (b *Bot) addAction(action Action) {
 	case BuildQuarry, BuildFarmersGuild, BuildLumberMill, BuildOutpost, BuildRoad:
 		duration = b.pos.distance(b.state.availableNodes[action.Target])
 		duration += b.env.config.buildings[BuildingType(action.Type)].buildTime + 1
+	case OccupyLand, LeaveLand:
+		duration = b.pos.distance(b.state.landPositions[action.Target]) + 1
 	default:
 		log.Warningf("unhandled action type %+v", action.Type)
 	}
@@ -535,7 +537,7 @@ func (b *Bot) occupyNode(pos Position, units int) bool {
 		units = b.available
 	}
 
-	if node := b.state.positionIDs[pos]; units > 0 && node != "" {
+	if node := b.state.landIDs[pos]; units > 0 && node != "" {
 		b.addAction(Action{
 			Type:   OccupyLand,
 			Target: node,
@@ -550,7 +552,7 @@ func (b *Bot) occupyNode(pos Position, units int) bool {
 
 // queues an action to remove all occupants from a node
 func (b *Bot) leaveNode(pos Position) bool {
-	if node := b.state.positionIDs[pos]; b.available > 0 && node != "" {
+	if node := b.state.landIDs[pos]; b.available > 0 && node != "" {
 		b.addAction(Action{
 			Type:   LeaveLand,
 			Target: node,
@@ -1083,6 +1085,7 @@ func (b *Bot) defence(avail int) {
 	edges := b.state.innerEdges.Union(b.state.outerEdges)
 	for pos, occ := range b.state.occupancy {
 		for bot, o := range occ {
+			// TODO don't remove units if there is enemy units present?
 			if bot == b.id && o.units > 0 && !edges.Contains(pos) {
 				// TODO trace
 				log.Debugf("leaving node %v", pos)
@@ -1093,5 +1096,30 @@ func (b *Bot) defence(avail int) {
 		}
 	}
 
-	// TODO attempt to find nodes that we should be occupying
+	// distribute units to the bot's borders to defend them
+	if ecount := b.state.innerEdges.Cardinality(); ecount > 0 {
+		total := avail + b.categories[Defence]
+		perNode := total / ecount
+
+		for _, pos := range b.state.innerEdges.ToSlice() {
+			if avail <= 0 {
+				break
+			}
+
+			current := b.state.occupancy[pos][b.id].units
+			current += b.state.pendingOccupants[b.state.landIDs[pos]]
+
+			units := perNode - current
+			if units > avail {
+				units = avail
+			}
+
+			if units > 0 {
+				log.Tracef("distributing %v units to %v", units, pos)
+				if b.occupyNode(pos, units) {
+					avail -= units
+				}
+			}
+		}
+	}
 }
