@@ -13,6 +13,8 @@ const (
 	BuildLumberMill   ActionType = 8
 	BuildOutpost      ActionType = 9
 	BuildRoad         ActionType = 10
+	OccupyLand        ActionType = 11
+	LeaveLand         ActionType = 12
 )
 
 var ACTIONS = []ActionType{
@@ -26,6 +28,8 @@ var ACTIONS = []ActionType{
 	BuildLumberMill,
 	BuildOutpost,
 	BuildRoad,
+	OccupyLand,
+	LeaveLand,
 }
 
 var ACTIONS_STR = []string{
@@ -39,6 +43,8 @@ var ACTIONS_STR = []string{
 	"LUMBER_MILL",
 	"OUTPOST",
 	"ROAD",
+	"OCCUPY_LAND",
+	"LEAVE_LAND",
 }
 
 func (a ActionType) String() string {
@@ -93,6 +99,7 @@ const (
 	Expansion      ActionCategory = iota
 	ExtraHeat      ActionCategory = iota
 	ExtraGathering ActionCategory = iota
+	Defence        ActionCategory = iota
 )
 
 var CATEGORIES = []ActionCategory{
@@ -100,12 +107,14 @@ var CATEGORIES = []ActionCategory{
 	Expansion,
 	ExtraHeat,
 	ExtraGathering,
+	Defence,
 }
 var CATEGORIES_STR = []string{
 	"ESSENTIAL",
 	"EXPANSION",
 	"EXTRA_HEAT",
 	"EXTRA_GATHERING",
+	"DEFENCE",
 }
 
 func (a ActionCategory) String() string {

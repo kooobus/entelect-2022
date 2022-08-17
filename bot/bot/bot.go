@@ -159,6 +159,10 @@ func (b *Bot) updateState(s *State) {
 	for _, action := range b.catQueue {
 		b.categories[action.category] += action.units
 	}
+
+	// update the defence category to include the units currently occupying a
+	// node
+	b.categories[Defence] += s.occupierCount
 }
 
 // returns the id of the next closest unscouted tower
@@ -511,6 +515,54 @@ func (b *Bot) gatherResource(rsc ResourceType, units int) {
 	}
 }
 
+// calculates how much units are required to reach a certain pressure given the
+// node position. calculations are from Models/Land.cs
+func (b *Bot) pressureUnits(pos Position, pressure int) int {
+	// homeground weight
+	homeGround := 1.0
+	if b.state.territory.Contains(pos) {
+		homeGround = 1.1
+	}
+	// radial weight
+	radial := math.Floor(1.0 + 10.0/(float64(b.pos.distance(pos))+0.01))
+
+	return int(float64(pressure)/(homeGround*radial)) - 1
+}
+
+// queues an action to occupy a node by the given number of units
+func (b *Bot) occupyNode(pos Position, units int) bool {
+	if b.available < units {
+		units = b.available
+	}
+
+	if node := b.state.positionIDs[pos]; units > 0 && node != "" {
+		b.addAction(Action{
+			Type:   OccupyLand,
+			Target: node,
+			Units:  units,
+		})
+
+		return true
+	}
+
+	return false
+}
+
+// queues an action to remove all occupants from a node
+func (b *Bot) leaveNode(pos Position) bool {
+	if node := b.state.positionIDs[pos]; b.available > 0 && node != "" {
+		b.addAction(Action{
+			Type:   LeaveLand,
+			Target: node,
+			Units:  1,
+		})
+
+		return true
+	}
+
+	return false
+}
+
 func (b *Bot) getActions() []Action {
 	// available gets updated as actions are queued
 	b.available = b.state.availableUnits
@@ -562,13 +614,17 @@ func (b *Bot) getActions() []Action {
 		b.finalBudget[rtype] = bud
 	}
 
-	// PRIORITY 3: expansion of territory
+	// PRIORITY 3: territory defence
+	// TODO cap units
+	b.defence(b.available)
+
+	// PRIORITY 4: expansion of territory
 	b.expansion(b.available)
 
-	// PRIORITY 4: extra resource gathering
+	// PRIORITY 5: extra resource gathering
 	b.extraGathering(b.available)
 
-	// PRIORITY 5: extra heat generation
+	// PRIORITY 6: extra heat generation
 	b.extraHeat(b.available)
 
 	// track population
@@ -1012,4 +1068,30 @@ func (b *Bot) extraGathering(avail int) {
 			avail -= u
 		}
 	}
+}
+
+func (b *Bot) defence(avail int) {
+	b.category = Defence
+	b.env.profiler.check("bot:defence")
+
+	if avail <= 0 {
+		return
+	}
+
+	// first find nodes that we should no longer be occupying (any nodes that
+	// are no longer on our inner or outer edges)
+	edges := b.state.innerEdges.Union(b.state.outerEdges)
+	for pos, occ := range b.state.occupancy {
+		for bot, o := range occ {
+			if bot == b.id && o.units > 0 && !edges.Contains(pos) {
+				// TODO trace
+				log.Debugf("leaving node %v", pos)
+				if b.leaveNode(pos) {
+					avail -= 1
+				}
+			}
+		}
+	}
+
+	// TODO attempt to find nodes that we should be occupying
 }

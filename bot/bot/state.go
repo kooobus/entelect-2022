@@ -173,6 +173,8 @@ type State struct {
 	actionCount map[ActionType]int
 	// count of each resource type being retrieved
 	rscActionCount map[ResourceType]int
+	// count of the number of units currently occupying land
+	occupierCount int
 }
 
 // calculates the edges of outer territory bordering on inner territory and
@@ -340,6 +342,7 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 		map[Position]string,
 		env.config.mapSize*env.config.mapSize,
 	)
+	occupierCount := make(map[string]int)
 
 	for _, _rawBot := range rawState["bots"].(uarray) {
 		rawBot := _rawBot.(umap)
@@ -360,10 +363,15 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 			for _, _occ := range t["occupants"].(uarray) {
 				occ := _occ.(umap)
 
-				s.occupancy[pos][occ["botId"].(string)] = Occupancy{
-					units:    int(occ["count"].(float64)),
+				id := occ["botId"].(string)
+				units := int(occ["count"].(float64))
+
+				s.occupancy[pos][id] = Occupancy{
+					units:    units,
 					pressure: int(occ["pressure"].(float64)),
 				}
+
+				occupierCount[id] += units
 			}
 
 			// add the position to the bot's territory
@@ -436,6 +444,9 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 			s.pending[i] = action
 		}
 	}
+
+	// calculate the occupier count
+	s.occupierCount = occupierCount[env.bot.id]
 
 	// calculate the total claimed territory
 	s.claimed = s.otherTerritory.Union(s.territory)
