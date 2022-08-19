@@ -83,9 +83,6 @@ type Bot struct {
 	catQueue CategoryQueue
 	// counts of each type of category currently being executed
 	categories map[ActionCategory]int
-	// keeps track of nodes already built on
-	// NOTE used because of engine not reporting available nodes correctly(?)
-	builtNodes mapset.Set[string]
 	// flag to indicate if we're currently burning for extra heat, used for hysteresis
 	burning bool
 }
@@ -95,7 +92,6 @@ func newBot(env *Environment) *Bot {
 	bot := &Bot{
 		env:        env,
 		categories: make(map[ActionCategory]int),
-		builtNodes: mapset.NewSet[string](),
 	}
 
 	// current resources
@@ -517,6 +513,21 @@ func (b *Bot) gatherResource(rsc ResourceType, units int) {
 	}
 }
 
+func (b *Bot) capUnits(category ActionCategory, fraction float64) int {
+	budget := int(float64(b.state.population) * fraction)
+	budget -= b.categories[category]
+
+	if budget < 0 {
+		budget = 0
+	}
+
+	if b.available < budget {
+		return b.available
+	}
+
+	return budget
+}
+
 // calculates how much units are required to reach a certain pressure given the
 // node position. calculations are from Models/Land.cs
 func (b *Bot) pressureUnits(pos Position, pressure int) int {
@@ -532,7 +543,7 @@ func (b *Bot) pressureUnits(pos Position, pressure int) int {
 }
 
 // queues an action to occupy a node by the given number of units
-func (b *Bot) occupyNode(pos Position, units int) bool {
+func (b *Bot) occupyNode(pos Position, units int) int {
 	if b.available < units {
 		units = b.available
 	}
@@ -544,10 +555,10 @@ func (b *Bot) occupyNode(pos Position, units int) bool {
 			Units:  units,
 		})
 
-		return true
+		return units
 	}
 
-	return false
+	return 0
 }
 
 // queues an action to remove all occupants from a node
@@ -617,8 +628,12 @@ func (b *Bot) getActions() []Action {
 	}
 
 	// PRIORITY 3: territory defence
-	// TODO cap units
-	b.defence(b.available)
+	fraction := 0.2
+	if b.state.tick > 1750 {
+		fraction = 0.8
+	}
+
+	b.defence(b.capUnits(Defence, fraction))
 
 	// PRIORITY 4: expansion of territory
 	b.expansion(b.available)
@@ -855,9 +870,11 @@ func (b *Bot) expansion(avail int) {
 		unclaimed := b.state.unclaimed.Difference(pending.territory)
 		unclaimedWood := b.state.rscPositions[Wood].Intersect(unclaimed)
 
+		ignored := b.state.buildPos.Union(b.state.pendingBuildPos)
+
 		for n, p := range b.state.availableNodes {
 			// ignore nodes pending/already built on
-			if b.builtNodes.Contains(n) {
+			if ignored.Contains(p) {
 				continue
 			}
 
@@ -881,8 +898,6 @@ func (b *Bot) expansion(avail int) {
 		// check if there is anything left to claim, if there is send a
 		// unit to build
 		if woodClaims > 0 || nodeClaims > 0 {
-			b.builtNodes.Add(node)
-
 			b.addAction(Action{
 				Type:   ActionType(build),
 				Target: node,
@@ -1080,44 +1095,60 @@ func (b *Bot) defence(avail int) {
 		return
 	}
 
-	// first find nodes that we should no longer be occupying (any nodes that
-	// are no longer on our inner or outer edges)
-	edges := b.state.innerEdges.Union(b.state.outerEdges)
-	for pos, occ := range b.state.occupancy {
-		for bot, o := range occ {
-			// TODO don't remove units if there is enemy units present?
-			if bot == b.id && o.units > 0 && !edges.Contains(pos) {
-				// TODO trace
-				log.Debugf("leaving node %v", pos)
-				if b.leaveNode(pos) {
-					avail -= 1
-				}
+	// ignore nodes we've built on or that are pending building
+	ignored := b.state.buildPos.Union(b.state.pendingBuildPos)
+	inner := b.state.innerEdges.Difference(ignored).ToSlice()
+
+	// distribute single units to all the inner edge territory so that the bot
+	// has a presence there
+	// allows distributing units to the node if an enemy overtakes it
+	for _, pos := range inner {
+		pending := b.state.pendingOccupants[b.state.landIDs[pos]]
+
+		for bot, occ := range b.state.occupancy[pos] {
+			if bot == b.id && (occ.units+pending) < 1 {
+				log.Debugf("establishing presence on %v", pos)
+				avail -= b.occupyNode(pos, 1)
+				break
 			}
+		}
+
+		if avail <= 0 {
+			break
 		}
 	}
 
-	// distribute units to the bot's borders to defend them
-	if ecount := b.state.innerEdges.Cardinality(); ecount > 0 {
-		total := avail + b.categories[Defence]
-		perNode := total / ecount
+	if avail <= 0 {
+		return
+	}
 
-		for _, pos := range b.state.innerEdges.ToSlice() {
-			if avail <= 0 {
-				break
+	// identify inner edges that need to be defended
+	// TODO test
+	for _, pos := range inner {
+		// determine the max pressure at the node not excerted by this bot
+		pressure := 0
+		for bot, occ := range b.state.occupancy[pos] {
+			if bot != b.id && occ.pressure > pressure {
+				pressure = occ.pressure
 			}
+		}
 
-			current := b.state.occupancy[pos][b.id].units
-			current += b.state.pendingOccupants[b.state.landIDs[pos]]
-
-			units := perNode - current
-			if units > avail {
+		// check if a enemy presence was detected in the bot's territory
+		if pressure > 0 {
+			// calculate how much units is needed to match the current highest
+			// pressure and add a margin of error
+			units := int(math.Ceil(float64(b.pressureUnits(pos, pressure)) * 1.5))
+			// TODO if we cap by avail and it's not enough, should we bother?
+			if avail < units {
 				units = avail
 			}
 
 			if units > 0 {
-				log.Tracef("distributing %v units to %v", units, pos)
-				if b.occupyNode(pos, units) {
-					avail -= units
+				log.Debugf("mounting defence on %v", pos)
+				avail -= b.occupyNode(pos, units)
+
+				if avail <= 0 {
+					break
 				}
 			}
 		}
