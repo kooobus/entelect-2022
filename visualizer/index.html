@@ -1,383 +1,460 @@
-<!doctype html>
+<!DOCTYPE html>
 <html>
-  <head><title>EC Visualizer</title></head>
+  <head>
+    <title>EC Visualizer</title>
+  </head>
   <body>
-    <h2 style="margin-bottom:-3px;">Arctica Visualiser <strong>Round <span id="rnd">0</span></h2>
+    <h2 style="margin-bottom:-3px;">
+      Arctica Visualiser <strong>Round <span id="rnd">0</span></strong>
+    </h2>
 
-    <canvas id="chaos" width="900" height="900" style="border:3px solid #333;float:left;">
-
+    <canvas
+      id="chaos"
+      width="900"
+      height="900"
+      style="border:3px solid #333;float:left;"
+    >
     </canvas>
-    <div style="font-weight:normal";>
-      <div style="float:left;padding-left:20px; min-width:300px; font-size:15px">
-        <div style="border-left-color:seagreen;border-left-width:3px;border-left-style:solid;padding-left:5px;" >
-          <strong>Player 3</strong><br/>
+    <div style="font-weight:normal">
+      <div
+        style="float:left;padding-left:20px; min-width:300px; font-size:15px"
+      >
+        <div
+          style="border-left-color:seagreen;border-left-width:3px;border-left-style:solid;padding-left:5px;"
+        >
+          <strong>Player 3</strong><br />
 
-          ID: <span id="ID2"></span><br/>
-          Population: <span id="Population2"></span><br/>
-          LumberingUnits: <span id="LumberingUnits2"></span><br/>
-          MiningUnits: <span id="MiningUnits2"></span><br/>
-          FarmingUnits: <span id="FarmingUnits2"></span><br/>
-          CampfireUnits: <span id="CampfireUnits2"></span><br/>
-          ScoutUnits: <span id="ScoutUnits2"></span><br/>
-          AvailableUnits: <span id="AvailableUnits2"></span><br/><br/>
+          ID: <span id="ID2"></span><br />
+          Population: <span id="Population2"></span><br />
+          LumberingUnits: <span id="LumberingUnits2"></span><br />
+          MiningUnits: <span id="MiningUnits2"></span><br />
+          FarmingUnits: <span id="FarmingUnits2"></span><br />
+          CampfireUnits: <span id="CampfireUnits2"></span><br />
+          ScoutUnits: <span id="ScoutUnits2"></span><br />
+          AvailableUnits: <span id="AvailableUnits2"></span><br /><br />
 
-          Wood: <span id="Wood2"></span><br/>
-          Food: <span id="Food2"></span><br/>
-          Stone: <span id="Stone2"></span><br/>
-          Gold: <span id="Gold2"></span><br/>
+          Wood: <span id="Wood2"></span><br />
+          Food: <span id="Food2"></span><br />
+          Stone: <span id="Stone2"></span><br />
+          Gold: <span id="Gold2"></span><br />
           Heat: <span id="Heat2"></span>
         </div>
-        <br/>
-        <div style="border-left-color:blue;border-left-width:3px;border-left-style:solid;padding-left:5px;" >
-          <strong>Player 2</strong><br/>
+        <br />
+        <div
+          style="border-left-color:blue;border-left-width:3px;border-left-style:solid;padding-left:5px;"
+        >
+          <strong>Player 2</strong><br />
 
-          ID: <span id="ID1"></span><br/>
-          Population: <span id="Population1"></span><br/>
-          LumberingUnits: <span id="LumberingUnits1"></span><br/>
-          MiningUnits: <span id="MiningUnits1"></span><br/>
-          FarmingUnits: <span id="FarmingUnits1"></span><br/>
-          CampfireUnits: <span id="CampfireUnits1"></span><br/>
-          ScoutUnits: <span id="ScoutUnits1"></span><br/>
-          AvailableUnits: <span id="AvailableUnits1"></span><br/><br/>
+          ID: <span id="ID1"></span><br />
+          Population: <span id="Population1"></span><br />
+          LumberingUnits: <span id="LumberingUnits1"></span><br />
+          MiningUnits: <span id="MiningUnits1"></span><br />
+          FarmingUnits: <span id="FarmingUnits1"></span><br />
+          CampfireUnits: <span id="CampfireUnits1"></span><br />
+          ScoutUnits: <span id="ScoutUnits1"></span><br />
+          AvailableUnits: <span id="AvailableUnits1"></span><br /><br />
 
-          Wood: <span id="Wood1"></span><br/>
-          Food: <span id="Food1"></span><br/>
-          Stone: <span id="Stone1"></span><br/>
-          Gold: <span id="Gold1"></span><br/>
+          Wood: <span id="Wood1"></span><br />
+          Food: <span id="Food1"></span><br />
+          Stone: <span id="Stone1"></span><br />
+          Gold: <span id="Gold1"></span><br />
           Heat: <span id="Heat1"></span>
-
         </div>
-        <br/>
+        <br />
       </div>
-      <div style="float:left;padding-left:20px; min-width:300px; font-size:15px">
+      <div
+        style="float:left;padding-left:20px; min-width:300px; font-size:15px"
+      >
+        <div
+          style="border-left-color:purple;border-left-width:3px;border-left-style:solid;padding-left:5px;"
+        >
+          <strong>Player 4</strong><br />
 
-        <div style="border-left-color:purple;border-left-width:3px;border-left-style:solid;padding-left:5px;" >
-          <strong>Player 4</strong><br/>
+          ID: <span id="ID3"></span><br />
+          Population: <span id="Population3"></span><br />
+          LumberingUnits: <span id="LumberingUnits3"></span><br />
+          MiningUnits: <span id="MiningUnits3"></span><br />
+          FarmingUnits: <span id="FarmingUnits3"></span><br />
+          CampfireUnits: <span id="CampfireUnits3"></span><br />
+          ScoutUnits: <span id="ScoutUnits3"></span><br />
+          AvailableUnits: <span id="AvailableUnits3"></span><br /><br />
 
-          ID: <span id="ID3"></span><br/>
-          Population: <span id="Population3"></span><br/>
-          LumberingUnits: <span id="LumberingUnits3"></span><br/>
-          MiningUnits: <span id="MiningUnits3"></span><br/>
-          FarmingUnits: <span id="FarmingUnits3"></span><br/>
-          CampfireUnits: <span id="CampfireUnits3"></span><br/>
-          ScoutUnits: <span id="ScoutUnits3"></span><br/>
-          AvailableUnits: <span id="AvailableUnits3"></span><br/><br/>
-
-          Wood: <span id="Wood3"></span><br/>
-          Food: <span id="Food3"></span><br/>
-          Stone: <span id="Stone3"></span><br/>
-          Gold: <span id="Gold3"></span><br/>
+          Wood: <span id="Wood3"></span><br />
+          Food: <span id="Food3"></span><br />
+          Stone: <span id="Stone3"></span><br />
+          Gold: <span id="Gold3"></span><br />
           Heat: <span id="Heat3"></span>
         </div>
-        <br/>
-        <div style="border-left-color:red;border-left-width:3px;border-left-style:solid;padding-left:5px;" >
-          <strong>Player 1</strong><br/>
+        <br />
+        <div
+          style="border-left-color:red;border-left-width:3px;border-left-style:solid;padding-left:5px;"
+        >
+          <strong>Player 1</strong><br />
 
-          ID: <span id="ID0"></span><br/>
-          Population: <span id="Population0"></span><br/>
-          LumberingUnits: <span id="LumberingUnits0"></span><br/>
-          MiningUnits: <span id="MiningUnits0"></span><br/>
-          FarmingUnits: <span id="FarmingUnits0"></span><br/>
-          CampfireUnits: <span id="CampfireUnits0"></span><br/>
-          ScoutUnits: <span id="ScoutUnits0"></span><br/>
-          AvailableUnits: <span id="AvailableUnits0"></span><br/><br/>
-          Wood: <span id="Wood0"></span><br/>
-          Food: <span id="Food0"></span><br/>
-          Stone: <span id="Stone0"></span><br/>
-          Gold: <span id="Gold0"></span><br/>
+          ID: <span id="ID0"></span><br />
+          Population: <span id="Population0"></span><br />
+          LumberingUnits: <span id="LumberingUnits0"></span><br />
+          MiningUnits: <span id="MiningUnits0"></span><br />
+          FarmingUnits: <span id="FarmingUnits0"></span><br />
+          CampfireUnits: <span id="CampfireUnits0"></span><br />
+          ScoutUnits: <span id="ScoutUnits0"></span><br />
+          AvailableUnits: <span id="AvailableUnits0"></span><br /><br />
+          Wood: <span id="Wood0"></span><br />
+          Food: <span id="Food0"></span><br />
+          Stone: <span id="Stone0"></span><br />
+          Gold: <span id="Gold0"></span><br />
           Heat: <span id="Heat0"></span>
         </div>
-        <br/>
+        <br />
       </div>
     </div>
-    <div style="padding-top:10px" >
-      <br/>
+    <div style="padding-top:10px">
+      <br />
       <input type="file" id="file-input" />
       <div>
-        <input type="button" name="drawRound" onclick="clearRound();viewFirstRound();" value="First Round" />
-        <input type="button" name="drawRound" onclick="clearRound();drawRound(-1);" value="Previous Round" /><br/>
-        <input type="number" min=0 max=2500 name="GoTo" value="50" id="inGoTo"/><input type="button" name="drawRound" onclick="clearRound();GoToRound();" value="Go To Round" /><br/>
-        <input type="range" name="ranger" id=ranger oninput="clearRound();doRange();" /><br/>
-        <input type="button" name="drawRound" onclick="clearRound();drawRound(1);" value="Next Round" />
-        <input type="button" name="drawRound" onclick="clearRound();viewLastRound();" value="Last Round" /><br/>
-        <input type="button" name="clearRound" onclick="clearRound()" value="Clear Round" />
+        <input
+          type="button"
+          name="drawRound"
+          onclick="clearRound();viewFirstRound();"
+          value="First Round"
+        />
+        <input
+          type="button"
+          name="drawRound"
+          onclick="clearRound();drawRound(-1);"
+          value="Previous Round"
+        /><br />
+        <input
+          type="number"
+          min="0"
+          max="2500"
+          name="GoTo"
+          value="50"
+          id="inGoTo"
+        /><input
+          type="button"
+          name="drawRound"
+          onclick="clearRound();GoToRound();"
+          value="Go To Round"
+        /><br />
+        <input
+          type="range"
+          name="ranger"
+          id="ranger"
+          oninput="clearRound();doRange();"
+        /><br />
+        <input
+          type="button"
+          name="drawRound"
+          onclick="clearRound();drawRound(1);"
+          value="Next Round"
+        />
+        <input
+          type="button"
+          name="drawRound"
+          onclick="clearRound();viewLastRound();"
+          value="Last Round"
+        /><br />
+        <input
+          type="button"
+          name="clearRound"
+          onclick="clearRound()"
+          value="Clear Round"
+        />
         <div>
-
           <div>
             <h3>Play</h3>
-            <label for="PlaySpeed">Speed (tps)</label> <input type="number" min=1 max=300 name="PlaySpeed" value="50" id="inSpeed"/>
-            <input type="button" name="clearRound" onclick="Play(false)" value="Play" />
-            <input type="button" name="clearRound" onclick="Pause()" value="Pause" />
-            <input type="button" name="clearRound" onclick="Play(true)" value="Play from start" />
+            <label for="PlaySpeed">Speed (tps)</label>
+            <input
+              type="number"
+              min="1"
+              max="300"
+              name="PlaySpeed"
+              value="50"
+              id="inSpeed"
+            />
+            <input
+              type="button"
+              name="clearRound"
+              onclick="Play(false)"
+              value="Play"
+            />
+            <input
+              type="button"
+              name="clearRound"
+              onclick="Pause()"
+              value="Pause"
+            />
+            <input
+              type="button"
+              name="clearRound"
+              onclick="Play(true)"
+              value="Play from start"
+            />
           </div>
         </div>
-        <script>
-          let round=0;
-          let gameData;
-          let scoutData;
-          let nodeData;
-          let botData;
-          let mapfactor = 20; //Scaling the xy of the whole map xy by 10
-          let outer=50;
-          let pc=["red","blue","seagreen","purple"];
-
-          let ix,iy;
-
-          var c=document.getElementById("chaos");
-          var ctx=c.getContext("2d");
-          ctx.font = "12px Arial";
-          var playTmr;
-          var playing=false;
-
-          function doRange() {
-                      let newround = document.getElementById("ranger").value;
-                      round = parseInt(newround);
-                      drawRound(0);
-                    }
-
-          function viewFirstRound(){
-                      round=0;
-                      drawRound(0);
-                    }
-
-          function GoToRound(){
-
-                      let newround = document.getElementById("inGoTo").value;
-                      round = parseInt(newround);
-                      drawRound(0);
-                    }
-          function viewLastRound(){
-                      round=gameData.length-1;
-                      drawRound(0);
-                    }
-          function Play(fromStart){
-                      if (fromStart){
-                                  round=0;
-                                }
-                      if (!playing)	{
-                                  let speed = document.getElementById("inSpeed").value;
-                                  playTmr=setInterval(PlayTimer, (1.0/speed)*1000);
-                                  playing=true;
-                                }
-                    }
-
-          function PlayTimer(){
-                      if (round < gameData.length-1){
-                                  clearRound();
-                                  drawRound(1);
-                                }
-                      else{
-                                  window.clearInterval(playTmr)
-                                  playing=false;
-                                }
-
-                    }
-
-          function Pause(){
-                      window.clearInterval(playTmr);
-                      playing=false;
-                    }
-
-          //a = change in rounds
-          function drawRound(a){
-
-                      round=round+a;
-                      document.getElementById("ranger").value = round;
-                      scoutData=gameData[round].World.Map.ScoutTowers;
-                      for (var key in scoutData) {
-                                  ix=scoutData[key].Position.X*mapfactor;
-                                  iy=scoutData[key].Position.Y*mapfactor;
-
-                                  ctx.beginPath();
-                                  ctx.rect(outer+ix-10, outer+iy-10, 20, 20);
-                                  ctx.fillStyle="black";
-                                  ctx.strokeStyle = 'black';
-                                  ctx.fill();
-                                  ctx.stroke();
-                                }
-
-                      nodeData=gameData[round].World.Map.Nodes;
-
-                      for (var key in nodeData) {
-                                  ix=nodeData[key].Position.X*mapfactor;
-                                  iy=nodeData[key].Position.Y*mapfactor;
-                                  iu=nodeData[key].CurrentUnits;
-
-                                  ctx.beginPath();
-                                  ctx.rect(outer+ix-6, outer+iy-6, 12, 12);
-
-                                  if(nodeData[key].Type==1){ctx.fillStyle="brown"; }
-                                  if(nodeData[key].Type==2){ctx.fillStyle="green"; }
-                                  if(nodeData[key].Type==3){ctx.fillStyle="gray"; }
-                                  if(nodeData[key].Type==4){ctx.fillStyle="gold"; }
-
-                                  ctx.strokeStyle = 'black';
-                                  ctx.fill();
-                                  ctx.stroke();
-
-                                  if(iu>0){
-                                              ctx.fillStyle="yellow";
-                                              ctx.strokeStyle = 'black';
-                                              ctx.fillRect(outer+ix-3, outer+iy-14, 20, 14);
-                                              ctx.strokeText(iu, outer+ix-3, outer+iy-3);
-                                            }
-                                  ctx.fillStyle="white";
-                                  ctx.strokeStyle = 'black';
-                                  ctx.strokeText(nodeData[key].Amount, outer+ix-3, outer+iy+13);
-                                }
-
-                      botData=gameData[round].Bots;
-                      document.getElementById("rnd").innerHTML = round;
-                      //alert(JSON.stringify(botData));
-
-                      for (var key in botData) {
-                                  for (var terr in botData[key].Territory) {
-                                              t = botData[key].Territory[terr];
-
-                                              ix=t.X*mapfactor;
-                                              iy=t.Y*mapfactor;
-
-                                              ctx.save();
-
-                                              ctx.beginPath();
-                                              ctx.rect(outer+ix-10, outer+iy-10, 20, 20);
-                                              ctx.fillStyle=pc[key];
-                                              ctx.globalAlpha = 0.25;
-                                              ctx.fill();
-
-                                              ctx.restore();
-                                            }
-
-                                  for (var b in botData[key].Buildings) {
-                                              b = botData[key].Buildings[b];
-
-                                              ix=b.Position.X*mapfactor;
-                                              iy=b.Position.Y*mapfactor;
-
-                                              ctx.save();
-
-                                              ctx.beginPath();
-                                              ctx.arc(outer+ix, outer+iy, 6, 0, 2 * Math.PI);
-                                              ctx.fillStyle=pc[key];
-                                              //ctx.globalAlpha = 0.15;
-                                              ctx.fill();
-
-                                              ctx.restore();
-                                            }
-
-                                  ix=botData[key].BaseLocation.X*mapfactor;
-                                  iy=botData[key].BaseLocation.Y*mapfactor;
-
-
-                                  let lumber=0;
-                                  let lumbertravel=0;
-                                  let mining=0;
-                                  let miningtravel=0;
-                                  let farming=0;
-                                  let farmingtravel=0;
-                                  let heat=0;
-                                  let heattravel=0;
-                                  let scouts=0;
-                                  let scouttravel =0;
-                                  /*
-         Error = 0,
-         Scout = 1,
-         Mine = 2,
-         Farm = 3,
-         Lumber = 4,
-         StartCampfire = 5
-                                             */
-                                  botData[key].Actions.forEach(function(val){
-                                              switch (val.ActionType){
-                                                          case 1: if (val.TickActionStart<=round){
-                                                                      scouts += val.NumberOfUnits;
-                                                                    }
-                                                            else{
-                                                                        scouttravel += val.NumberOfUnits;
-                                                                      }
-                                                            break;
-                                                          case 2:
-                                                            if (val.TickActionStart<=round){
-                                                                        mining += val.NumberOfUnits;
-                                                                      }
-                                                            else{
-                                                                        miningtravel += val.NumberOfUnits;
-                                                                      }
-                                                            break;
-                                                          case 3: if (val.TickActionStart<=round){
-                                                                      farming += val.NumberOfUnits;
-                                                                    }
-                                                            else{
-                                                                        farmingtravel += val.NumberOfUnits;
-                                                                      }
-                                                            break;
-                                                          case 4: if (val.TickActionStart<=round){
-                                                                      lumber += val.NumberOfUnits;
-                                                                    }
-                                                            else{
-                                                                        lumbertravel += val.NumberOfUnits;
-                                                                      }
-                                                            break;
-                                                          case 5: if (val.TickActionStart<=round){
-                                                                      heat += val.NumberOfUnits;
-                                                                    }
-                                                            else{
-                                                                        heattravel += val.NumberOfUnits;
-                                                                      }
-                                                            break;
-                                                        }
-                                            });
-
-
-                                  document.getElementById("Population"+key).innerHTML = botData[key].Population ;
-                                  document.getElementById("ID"+key).innerHTML = botData[key].Id;
-                                  document.getElementById("LumberingUnits"+key).innerHTML = lumber+ " ("+lumbertravel+")";
-                                  document.getElementById("MiningUnits"+key).innerHTML = mining+ " ("+miningtravel+")";
-                                  document.getElementById("FarmingUnits"+key).innerHTML = farming+ " ("+farmingtravel+")";
-                                  document.getElementById("CampfireUnits"+key).innerHTML = heat+ " ("+heattravel+")";
-                                  document.getElementById("ScoutUnits"+key).innerHTML = scouts+ " ("+scouttravel+")";
-                                  document.getElementById("AvailableUnits"+key).innerHTML = botData[key].AvailableUnits;
-                                  document.getElementById("Wood"+key).innerHTML = botData[key].Wood.toLocaleString();
-                                  document.getElementById("Food"+key).innerHTML = botData[key].Food.toLocaleString();
-                                  document.getElementById("Stone"+key).innerHTML = botData[key].Stone.toLocaleString();
-                                  document.getElementById("Gold"+key).innerHTML = botData[key].Gold.toLocaleString();
-                                  document.getElementById("Heat"+key).innerHTML = botData[key].Heat.toLocaleString();
-
-                                  ctx.beginPath();
-                                  ctx.rect(outer+ix-10, outer+iy-10, 20, 20);
-                                  ctx.fillStyle=pc[key];
-                                  ctx.strokeStyle = 'black';
-                                  ctx.fill();
-                                  ctx.stroke();
-
-
-                                }
-                    }
-
-          function clearRound(){
-                      ctx.clearRect(0, 0, c.width, c.height);
-                    }
-
-          function readSingleFile(e) {
-                      var file = e.target.files[0];
-                      if (!file) {
-                                  return;
-                                }
-                      var reader = new FileReader();
-                      reader.onload = function(e) {
-                                  var contents = e.target.result;
-                                  gameData=JSON.parse(contents);
-                                  drawRound(0);
-                                  document.getElementById("ranger").setAttribute("max", gameData.length - 1);
-                                };
-                      reader.readAsText(file);
-
-                    }
-
-
-
-          document.getElementById('file-input')
-            .addEventListener('change', readSingleFile, false);
-        </script>
+      </div>
+    </div>
   </body>
+  
+  <script>
+    let round = 0;
+    let gameData;
+    let scoutData;
+    let nodeData;
+    let botData;
+    let mapfactor = 20; //Scaling the xy of the whole map xy by 10
+    let outer = 50;
+    let pc = ["red", "blue", "seagreen", "purple"];
+    let ix, iy;
+    var c = document.getElementById("chaos");
+    var ctx = c.getContext("2d");
+    ctx.font = "12px Arial";
+    var playTmr;
+    var playing = false;
+
+    function doRange() {
+      let newround = document.getElementById("ranger").value;
+      round = parseInt(newround);
+      drawRound(0);
+    }
+
+    function viewFirstRound() {
+      round = 0;
+      drawRound(0);
+    }
+
+    function GoToRound() {
+      let newround = document.getElementById("inGoTo").value;
+      round = parseInt(newround);
+      drawRound(0);
+    }
+
+    function viewLastRound() {
+      round = gameData.length - 1;
+      drawRound(0);
+    }
+
+    function Play(fromStart) {
+      if (fromStart) {
+        round = 0;
+      }
+      if (!playing) {
+        let speed = document.getElementById("inSpeed").value;
+        playTmr = setInterval(PlayTimer, (1.0 / speed) * 1000);
+        playing = true;
+      }
+    }
+
+    function PlayTimer() {
+      if (round < gameData.length - 1) {
+        clearRound();
+        drawRound(1);
+      } else {
+        window.clearInterval(playTmr)
+        playing = false;
+      }
+    }
+
+    function Pause() {
+      window.clearInterval(playTmr);
+      playing = false;
+    }
+    //a = change in rounds
+    function drawRound(a) {
+      round = round + a;
+      document.getElementById("ranger").value = round;
+      scoutData = gameData[round].World.Map.ScoutTowers;
+      for (var key in scoutData) {
+        ix = scoutData[key].Position.X * mapfactor;
+        iy = scoutData[key].Position.Y * mapfactor;
+        ctx.beginPath();
+        ctx.rect(outer + ix - 10, outer + iy - 10, 20, 20);
+        ctx.fillStyle = "black";
+        ctx.strokeStyle = 'black';
+        ctx.fill();
+        ctx.stroke();
+      }
+      nodeData = gameData[round].World.Map.Nodes;
+      for (var key in nodeData) {
+        ix = nodeData[key].Position.X * mapfactor;
+        iy = nodeData[key].Position.Y * mapfactor;
+        iu = nodeData[key].CurrentUnits;
+        ctx.beginPath();
+        ctx.rect(outer + ix - 6, outer + iy - 6, 12, 12);
+        if (nodeData[key].Type == 1) {
+	       ctx.fillStyle = "brown";
+        }
+        if (nodeData[key].Type == 2) {
+          ctx.fillStyle = "green";
+        }
+        if (nodeData[key].Type == 3) {
+	        ctx.fillStyle = "gray";
+        }
+        if (nodeData[key].Type == 4) {
+	       ctx.fillStyle = "gold";
+        }
+        ctx.strokeStyle = 'black';
+        ctx.fill();
+        ctx.stroke();
+        if (iu > 0) {
+	        ctx.fillStyle = "yellow";
+	        ctx.strokeStyle = 'black';
+	        ctx.fillRect(outer + ix - 3, outer + iy - 14, 20, 14);
+	        ctx.strokeText(iu, outer + ix - 3, outer + iy - 3);
+        }
+        ctx.fillStyle = "white";
+        ctx.strokeStyle = 'black';
+        ctx.strokeText(nodeData[key].Amount, outer + ix - 3, outer + iy + 13);
+      }
+      botData = gameData[round].Bots;
+      document.getElementById("rnd").innerHTML = round;
+      //alert(JSON.stringify(botData));
+        
+      for (var key in botData) {
+        for (var b in botData[key].Buildings) {
+          b = botData[key].Buildings[b];
+          ix = b.Position.X * mapfactor;
+          iy = b.Position.Y * mapfactor;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(outer + ix, outer + iy, 6, 0, 2 * Math.PI);
+          ctx.fillStyle = pc[key];
+          //ctx.globalAlpha = 0.15;
+          ctx.fill();
+          ctx.restore();
+        }
+        
+        for (var terr in botData[key].Territory) {
+	        let t = botData[key].Territory[terr];
+	        ix = t.X * mapfactor;
+	        iy = t.Y * mapfactor;
+	        ctx.save();
+	        ctx.beginPath();
+	        ctx.rect(outer + ix - 10, outer + iy - 10, 20, 20);
+	        ctx.fillStyle = pc[key];
+	        ctx.globalAlpha = 0.25;
+	        ctx.fill();
+	        ctx.restore();
+	        
+	        for (var o in t.Occupants) {
+	          let occ = t.Occupants[o];
+	          
+	          if ((occ.BotId === botData[0]["Id"]) && (occ.Count > 0)) {
+	            console.log(occ);
+	            ctx.beginPath();
+	            
+	            ctx.fillStyle = pc[key];
+	            ctx.strokeStyle = "black";
+	            //ctx.fillRect(outer + ix - 10, outer + iy - 10, 20, 20);
+	            ctx.arc(outer + ix, outer + iy, 10, 0, 2 * Math.PI);
+	            ctx.fill();
+	            ctx.strokeText(occ.Count, outer + ix - 2, outer + iy + 4);
+	          }
+	        }
+	          
+        }
+
+        ix = botData[key].BaseLocation.X * mapfactor;
+        iy = botData[key].BaseLocation.Y * mapfactor;
+        let lumber = 0;
+        let lumbertravel = 0;
+        let mining = 0;
+        let miningtravel = 0;
+        let farming = 0;
+        let farmingtravel = 0;
+        let heat = 0;
+        let heattravel = 0;
+        let scouts = 0;
+        let scouttravel = 0;
+        /*
+   Error = 0,
+   Scout = 1,
+   Mine = 2,
+   Farm = 3,
+   Lumber = 4,
+   StartCampfire = 5
+	                               */
+        botData[key].Actions.forEach(function(val) {
+	        switch (val.ActionType) {
+	          case 1:
+	            if (val.TickActionStart <= round) {
+	              scouts += val.NumberOfUnits;
+	            } else {
+	              scouttravel += val.NumberOfUnits;
+	            }
+	            break;
+	          case 2:
+	            if (val.TickActionStart <= round) {
+	              mining += val.NumberOfUnits;
+	            } else {
+	              miningtravel += val.NumberOfUnits;
+	            }
+	            break;
+	          case 3:
+	            if (val.TickActionStart <= round) {
+	              farming += val.NumberOfUnits;
+	            } else {
+	              farmingtravel += val.NumberOfUnits;
+	            }
+	            break;
+	          case 4:
+	            if (val.TickActionStart <= round) {
+	              lumber += val.NumberOfUnits;
+	            } else {
+	              lumbertravel += val.NumberOfUnits;
+	            }
+	            break;
+	          case 5:
+	            if (val.TickActionStart <= round) {
+	              heat += val.NumberOfUnits;
+	            } else {
+	              heattravel += val.NumberOfUnits;
+	            }
+	            break;
+	        }
+        });
+        document.getElementById("Population" + key).innerHTML = botData[key].Population;
+        document.getElementById("ID" + key).innerHTML = botData[key].Id;
+        document.getElementById("LumberingUnits" + key).innerHTML = lumber + " (" + lumbertravel + ")";
+        document.getElementById("MiningUnits" + key).innerHTML = mining + " (" + miningtravel + ")";
+        document.getElementById("FarmingUnits" + key).innerHTML = farming + " (" + farmingtravel + ")";
+        document.getElementById("CampfireUnits" + key).innerHTML = heat + " (" + heattravel + ")";
+        document.getElementById("ScoutUnits" + key).innerHTML = scouts + " (" + scouttravel + ")";
+        document.getElementById("AvailableUnits" + key).innerHTML = botData[key].AvailableUnits;
+        document.getElementById("Wood" + key).innerHTML = botData[key].Wood.toLocaleString();
+        document.getElementById("Food" + key).innerHTML = botData[key].Food.toLocaleString();
+        document.getElementById("Stone" + key).innerHTML = botData[key].Stone.toLocaleString();
+        document.getElementById("Gold" + key).innerHTML = botData[key].Gold.toLocaleString();
+        document.getElementById("Heat" + key).innerHTML = botData[key].Heat.toLocaleString();
+        ctx.beginPath();
+        ctx.rect(outer + ix - 10, outer + iy - 10, 20, 20);
+        ctx.fillStyle = pc[key];
+        ctx.strokeStyle = 'black';
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    function clearRound() {
+      ctx.clearRect(0, 0, c.width, c.height);
+    }
+
+    function readSingleFile(e) {
+      var file = e.target.files[0];
+      if (!file) {
+        return;
+      }
+      var reader = new FileReader();
+      reader.onload = function(e) {
+        var contents = e.target.result;
+        gameData = JSON.parse(contents);
+        drawRound(0);
+        document.getElementById("ranger").setAttribute("max", gameData.length - 1);
+      };
+      reader.readAsText(file);
+    }
+    document.getElementById('file-input').addEventListener('change', readSingleFile, false);
+  </script>
 </html>
+  
