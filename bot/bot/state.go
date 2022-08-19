@@ -151,6 +151,11 @@ type State struct {
 	population int
 	// units available for performing actions
 	availableUnits int
+	// positions on which buildings have been placed
+	buildPos mapset.Set[Position]
+	// positions to which there is currently a unit on their way to place a
+	// building
+	pendingBuildPos mapset.Set[Position]
 	// count of each building type
 	bldCount map[BuildingType]int
 	// pending actions
@@ -351,6 +356,7 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 		env.config.mapSize*env.config.mapSize,
 	)
 	occupierCount := make(map[string]int)
+	s.buildPos = mapset.NewSet[Position]()
 
 	for _, _rawBot := range rawState["bots"].(uarray) {
 		rawBot := _rawBot.(umap)
@@ -417,10 +423,16 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 			s.rsc[strToResource[r]] = int(rawBot[r].(float64))
 		}
 
-		// count each type of building
+		// count each type of building and store their positions
 		s.bldCount = make(map[BuildingType]int)
 		for _, b := range rawBot["buildings"].(uarray) {
-			s.bldCount[BuildingType(b.(umap)["type"].(float64))]++
+			build := b.(umap)
+			s.bldCount[BuildingType(build["type"].(float64))]++
+
+			s.buildPos.Add(Position{
+				x: int(build["position"].(umap)["x"].(float64)),
+				y: int(build["position"].(umap)["y"].(float64)),
+			})
 		}
 
 		// parse the currently pending actions
@@ -458,11 +470,17 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 	// calculate the occupier count
 	s.occupierCount = occupierCount[env.bot.id]
 
-	// calculate the pending occupants
+	// calculate the pending occupants and building positions
 	s.pendingOccupants = make(map[string]int)
+	s.pendingBuildPos = mapset.NewSet[Position]()
 	for _, action := range s.pending {
-		if action.atype == OccupyLand {
+		switch action.atype {
+		case OccupyLand:
 			s.pendingOccupants[action.target] += action.units
+		case BuildQuarry, BuildFarmersGuild, BuildLumberMill, BuildOutpost, BuildRoad:
+			if pos, ok := s.availableNodes[action.target]; ok {
+				s.pendingBuildPos.Add(pos)
+			}
 		}
 	}
 
