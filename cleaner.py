@@ -35,16 +35,11 @@ delete = set([
     'Bots/Map/ScoutTowers',
 ])
 
-with open(log, 'r') as f:
-    data = json.load(f)
-
 path = []
 
 def check(d, path=[]):
     if type(d) is list:
-        itr = tqdm(d) if path == [] else d
-
-        for item in itr:
+        for item in d:
             check(item, path)
     elif type(d) is dict:
         to_delete = []
@@ -59,12 +54,42 @@ def check(d, path=[]):
         for key in to_delete:
             del d[key]
 
-check(data[::step])
+rounds = []
+
+with open(log, 'r') as f:
+    m = f.read()
+    size = len(m)
+    pbar = tqdm(total=size-2, unit='B', unit_scale=True, unit_divisor=1024)
+
+    start = 1
+    num = 0
+    while start < size:
+        # find the start of the next round
+        end = m.find('{"World"', start + 1) - 2
+
+        if end < 0:
+            end = size - 2
+
+        # update the progress bar
+        pbar.n = end
+        pbar.refresh()
+
+        # check if round end position was found
+        if num % step == 0:
+            data = json.loads(m[start:end+1])
+            check(data)
+            rounds.append(data)
+
+        num += 1
+        start = end + 2
+
+    pbar.close()
 
 dirname = os.path.dirname(log)
 fname, ext = os.path.splitext(os.path.basename(log))
 
-new_path = f'{dirname}/{fname}_clean{ext}'
+new_path = os.path.join(dirname, f'{fname}_clean{ext}')
+print(f'writing cleaned logs to {new_path}')
 
 with open(new_path, 'w') as f:
-    json.dump(data[::step], f)
+    json.dump(rounds, f)
