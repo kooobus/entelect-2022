@@ -562,7 +562,7 @@ func (b *Bot) occupyNode(pos Position, units int) int {
 }
 
 // queues an action to remove all occupants from a node
-func (b *Bot) leaveNode(pos Position) bool {
+func (b *Bot) leaveNode(pos Position) int { //nolint:unused
 	if node := b.state.landIDs[pos]; b.available > 0 && node != "" {
 		b.addAction(Action{
 			Type:   LeaveLand,
@@ -570,10 +570,10 @@ func (b *Bot) leaveNode(pos Position) bool {
 			Units:  1,
 		})
 
-		return true
+		return 1
 	}
 
-	return false
+	return 0
 }
 
 func (b *Bot) getActions() []Action {
@@ -750,6 +750,7 @@ func (b *Bot) scouting(avail int) {
 	}
 }
 
+// TODO allow expansion into claimed territory?
 func (b *Bot) expansion(avail int) {
 	b.env.profiler.check("bot:expansion")
 	b.category = Expansion
@@ -1087,8 +1088,24 @@ func (b *Bot) extraGathering(avail int) {
 	}
 }
 
+func (b *Bot) maxPressure(pos Position) (string, int) {
+	id := ""
+	max := -1
+
+	for bot, occ := range b.state.occupancy[pos] {
+		if occ.pressure > max {
+			id = bot
+			max = occ.pressure
+		}
+	}
+
+	return id, max
+}
+
 // TODO make sure that we don't end up in a loop where we send units then the
 // other bot then us again trying to occupy a node
+// NOTE not cleaning up after occupying because other bot's zero-unit presence
+// will take back the territory if there's no units
 func (b *Bot) defence(avail int) {
 	b.category = Defence
 	b.env.profiler.check("bot:defence")
@@ -1102,7 +1119,8 @@ func (b *Bot) defence(avail int) {
 	inner := b.state.innerEdges.Difference(ignored).ToSlice()
 
 	// calculate current presence at all edges
-	current := make(map[Position]int)
+	current := make(map[Position]int, b.env.config.mapSize * b.env.config.mapSize)
+
 	for pos, occ := range b.state.occupancy {
 		current[pos] = occ[b.id].units
 	}
@@ -1131,18 +1149,11 @@ func (b *Bot) defence(avail int) {
 	}
 
 	// identify inner edges that need to be defended
-	// TODO test
 	for _, pos := range inner {
-		// determine the max pressure at the node not excerted by this bot
-		pressure := 0
-		for bot, occ := range b.state.occupancy[pos] {
-			if bot != b.id && occ.pressure > pressure {
-				pressure = occ.pressure
-			}
-		}
+		id, pressure := b.maxPressure(pos)
 
 		// check if a enemy presence was detected in the bot's territory
-		if pressure > 0 {
+		if id != b.id {
 			// calculate how much units is needed to match the current highest
 			// pressure and add a margin of error
 			units := int(math.Ceil(float64(b.pressureUnits(pos, pressure)) * 1.5))
@@ -1164,25 +1175,22 @@ func (b *Bot) defence(avail int) {
 
 	// sort the outer edges by their enemy presence
 	outer := b.state.outerEdges.ToSlice()
-	max := make(map[Position]int, len(outer))
+	maxID := make(map[Position]string, len(outer))
+	maxPressure := make(map[Position]int, len(outer))
 	for _, pos := range outer {
-		max[pos] = -1
-
-		for bot, occ := range b.state.occupancy[pos] {
-			if bot != b.id && occ.pressure > max[pos] {
-				max[pos] = occ.pressure
-			}
-		}
+		maxID[pos], maxPressure[pos] = b.maxPressure(pos)
 	}
 
 	sort.Slice(outer, func(i, j int) bool {
-		return max[outer[i]] < max[outer[j]]
+		return maxPressure[outer[i]] < maxPressure[outer[j]]
 	})
 
 	// attempt to deploy enough units to occupy the enemy territory
 	for _, pos := range outer {
-		pressure := max[pos]
-		if pressure < 0 {
+		id, pressure := maxID[pos], maxPressure[pos]
+
+		// check if it's this bot which currently has the highest pressure
+		if id == b.id {
 			continue
 		}
 
