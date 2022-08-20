@@ -6,7 +6,7 @@ import os
 from tqdm import tqdm
 
 log = sys.argv[1]
-step = 1 if len(sys.argv) <= 2 else int(sys.argv[2])
+step = 2 if len(sys.argv) <= 2 else int(sys.argv[2])
 
 print('cleaning', log, 'with a step of', step)
 
