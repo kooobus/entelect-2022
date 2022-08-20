@@ -310,6 +310,11 @@
       botData = gameData[round].Bots;
       document.getElementById("rnd").innerHTML = round;
       //alert(JSON.stringify(botData));
+      
+      let keymap = {};
+      for (var key in botData) {
+        keymap[botData[key].Id] = key;
+      }
         
       for (var key in botData) {
         for (var b in botData[key].Buildings) {
@@ -337,19 +342,33 @@
 	        ctx.fill();
 	        ctx.restore();
 	        
+	        let mid = "";
+	        let mpr = 0;
+	        
 	        for (var o in t.Occupants) {
 	          let occ = t.Occupants[o];
 	          
-	          if ((occ.BotId === botData[0]["Id"]) && (occ.Count > 0)) {
-	            console.log(occ);
+	          if ((occ.Count > 0) && (occ.Pressure >= mpr)) {
+	          	mpr = occ.Pressure;
+	          	mid = occ.BotId;
+	          }
+	        }
+	          	        
+	        for (var o in t.Occupants) {
+	          let occ = t.Occupants[o];
+	          
+	          if (occ.BotId === mid) {
+	            //console.log(occ);
 	            ctx.beginPath();
 	            
-	            ctx.fillStyle = pc[key];
+	            ctx.fillStyle = pc[keymap[occ.BotId]];
 	            ctx.strokeStyle = "black";
+	            ctx.textAlign = "center";
 	            //ctx.fillRect(outer + ix - 10, outer + iy - 10, 20, 20);
-	            ctx.arc(outer + ix, outer + iy, 10, 0, 2 * Math.PI);
-	            ctx.fill();
-	            ctx.strokeText(occ.Count, outer + ix - 2, outer + iy + 4);
+	            //ctx.arc(outer + ix, outer + iy, 10, 0, 2 * Math.PI);
+	            //ctx.fill();
+	            // ctx.strokeText(occ.Count, outer + ix - 2, outer + iy + 4);
+	            ctx.strokeText(occ.Count, outer + ix, outer + iy + 4);
 	          }
 	        }
 	          
