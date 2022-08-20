@@ -1087,6 +1087,8 @@ func (b *Bot) extraGathering(avail int) {
 	}
 }
 
+// TODO make sure that we don't end up in a loop where we send units then the
+// other bot then us again trying to occupy a node
 func (b *Bot) defence(avail int) {
 	b.category = Defence
 	b.env.profiler.check("bot:defence")
@@ -1098,6 +1100,12 @@ func (b *Bot) defence(avail int) {
 	// ignore nodes we've built on or that are pending building
 	ignored := b.state.buildPos.Union(b.state.pendingBuildPos)
 	inner := b.state.innerEdges.Difference(ignored).ToSlice()
+
+	// calculate current presence at all edges
+	current := make(map[Position]int)
+	for pos, occ := range b.state.occupancy {
+		current[pos] = occ[b.id].units
+	}
 
 	// distribute single units to all the inner edge territory so that the bot
 	// has a presence there
@@ -1138,12 +1146,10 @@ func (b *Bot) defence(avail int) {
 			// calculate how much units is needed to match the current highest
 			// pressure and add a margin of error
 			units := int(math.Ceil(float64(b.pressureUnits(pos, pressure)) * 1.5))
-			// TODO if we cap by avail and it's not enough, should we bother?
-			if avail < units {
-				units = avail
-			}
+			units -= current[pos]
+			units -= b.state.pendingOccupants[b.state.landIDs[pos]]
 
-			if units > 0 {
+			if units > 0 && units <= avail {
 				log.Debugf("mounting defence on %v", pos)
 				avail -= b.occupyNode(pos, units)
 
@@ -1151,6 +1157,47 @@ func (b *Bot) defence(avail int) {
 					break
 				}
 			}
+		}
+	}
+
+	// identify outer edge that can be attacked
+
+	// sort the outer edges by their enemy presence
+	outer := b.state.outerEdges.ToSlice()
+	max := make(map[Position]int, len(outer))
+	for _, pos := range outer {
+		max[pos] = -1
+
+		for bot, occ := range b.state.occupancy[pos] {
+			if bot != b.id && occ.pressure > max[pos] {
+				max[pos] = occ.pressure
+			}
+		}
+	}
+
+	sort.Slice(outer, func(i, j int) bool {
+		return max[outer[i]] < max[outer[j]]
+	})
+
+	// attempt to deploy enough units to occupy the enemy territory
+	for _, pos := range outer {
+		pressure := max[pos]
+		if pressure < 0 {
+			continue
+		}
+
+		// calculate the needed units with a margin
+		units := int(math.Ceil(float64(b.pressureUnits(pos, pressure)) * 1.5))
+		if units <= 0 {
+			units = 1
+		}
+
+		units -= b.state.pendingOccupants[b.state.landIDs[pos]]
+		units -= current[pos]
+
+		if units > 0 && units <= avail {
+			log.Debugf("attempting takeover of %v", pos)
+			avail -= b.occupyNode(pos, units)
 		}
 	}
 }
