@@ -8,7 +8,8 @@ FROM debian:11-slim
 
 ARG BUILD
 ENV BUILD=${BUILD:-latest}
-ENV LOGLEVEL=DEBUG
+ENV LOGLEVEL=INFO
+ENV HEARTBEAT=true
 
 COPY --from=build /usr/src/bot /app/bot
 ENTRYPOINT /app/bot

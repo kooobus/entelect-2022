@@ -229,6 +229,10 @@ func main() {
 	// raw state updates will be read into this
 	var rawState map[string]interface{}
 
+	// check if we should be printing a heartbeat
+	heartbeat := os.Getenv("HEARTBEAT") != ""
+	ticker := 0
+
 	for active {
 		select {
 		case rawState, active = <-states:
@@ -273,6 +277,17 @@ func main() {
 						log.Warningf("error sending action, error: %v", ir.Error)
 					}
 				}
+
+				// print out heartbeat
+				if heartbeat && (state.tick / 100) != ticker {
+					log.Infof(
+						"t%v: HB population=%v rsc=%+v",
+						state.tick,
+						state.population,
+						state.rsc,
+					)
+				}
+				ticker = state.tick / 100
 
 				// using clone so that the read is sync'ed
 				env.covered = env.received.Clone()
