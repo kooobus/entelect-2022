@@ -572,5 +572,10 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 	env.profiler.check("state:unclaimed")
 	s.unclaimed = allPositions.Difference(s.claimed)
 
+	// remove scout towers from unclaimed as they're not claimable
+	for _, tower := range s.scoutTowers {
+		s.unclaimed.Remove(tower.pos)
+	}
+
 	return s
 }
