@@ -174,6 +174,8 @@ type State struct {
 	occupancy map[Position]map[string]Occupancy
 	// units on their way to occupy land
 	pendingOccupants map[string]int
+	// units on their way to remove all occupants from land
+	pendingLeavers mapset.Set[string]
 	// maps land node positions to their ids
 	landIDs map[Position]string
 	// maps land node ids to their positions
@@ -472,11 +474,14 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 
 	// calculate the pending occupants and building positions
 	s.pendingOccupants = make(map[string]int)
+	s.pendingLeavers = mapset.NewSet[string]()
 	s.pendingBuildPos = mapset.NewSet[Position]()
 	for _, action := range s.pending {
 		switch action.atype {
 		case OccupyLand:
 			s.pendingOccupants[action.target] += action.units
+		case LeaveLand:
+			s.pendingLeavers.Add(action.target)
 		case BuildQuarry, BuildFarmersGuild, BuildLumberMill, BuildOutpost, BuildRoad:
 			if pos, ok := s.availableNodes[action.target]; ok {
 				s.pendingBuildPos.Add(pos)

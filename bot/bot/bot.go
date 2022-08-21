@@ -613,7 +613,6 @@ func (b *Bot) getActions() []Action {
 	b.trackers.remainRsc.addRow(remainRsc)
 
 	// calculate the final resource spending budget
-	// TODO verify effectiveness
 	// tier 6 is the maximum reachable tier with the current config
 	targetTier := b.env.config.tiers[6]
 
@@ -1097,10 +1096,6 @@ func (b *Bot) maxPressure(pos Position) (string, int) {
 	return id, max
 }
 
-// TODO make sure that we don't end up in a loop where we send units then the
-// other bot then us again trying to occupy a node
-// NOTE not cleaning up after occupying because other bot's zero-unit presence
-// will take back the territory if there's no units
 func (b *Bot) defence(avail int) {
 	b.category = Defence
 	b.env.profiler.check("bot:defence")
@@ -1120,17 +1115,29 @@ func (b *Bot) defence(avail int) {
 		current[pos] = occ[b.id].units
 	}
 
-	// leave nodes deep in enemy territory, better use the units to defend home
 	// NOTE not abandoning surrounded nodes, computation would be too expensive
-	// and their likely to just fall to enemy hands anyway
-	// TODO nodes safely in our territory with no enemy presence (waiting for fix)
+	// and they're likely to just fall to enemy hands anyway
 	unitZone := b.state.outerEdges.Union(b.state.territory)
+	safeZone := b.state.territory.Difference(b.state.innerEdges)
 	for pos := range current {
-		if current[pos] > 0 && !unitZone.Contains(pos) {
+		if current[pos] <= 0 || b.state.pendingLeavers.Contains(b.state.landIDs[pos]) {
+			continue
+		}
+
+		switch {
+		case !unitZone.Contains(pos):
+			// leave nodes deep in enemy territory, better use the units to
+			// defend home
+			log.Tracef("abandoning deep enemy territory %v", pos)
 			avail -= b.leaveNode(pos)
-			if avail <= 0 {
-				break
-			}
+		case len(b.state.occupancy[pos]) == 1 && safeZone.Contains(pos):
+			// leave nodes inside our territory where we are the only occupant
+			log.Tracef("leaving home territory %v", pos)
+			avail -= b.leaveNode(pos)
+		}
+
+		if avail <= 0 {
+			break
 		}
 	}
 
