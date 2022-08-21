@@ -1104,16 +1104,14 @@ func (b *Bot) defence(avail int) {
 		return
 	}
 
-	// ignore nodes we've built on or that are pending building
-	ignored := b.state.buildPos.Union(b.state.pendingBuildPos)
-	inner := b.state.innerEdges.Difference(ignored).ToSlice()
-
 	// calculate current presence at all edges
 	current := make(map[Position]int, b.env.config.mapSize*b.env.config.mapSize)
 
 	for pos, occ := range b.state.occupancy {
 		current[pos] = occ[b.id].units
 	}
+
+	// leave nodes where occupation is no longer neccessary
 
 	// NOTE not abandoning surrounded nodes, computation would be too expensive
 	// and they're likely to just fall to enemy hands anyway
@@ -1141,96 +1139,79 @@ func (b *Bot) defence(avail int) {
 		}
 	}
 
-	// distribute single units to all the inner edge territory so that the bot
-	// has a presence there
-	// allows distributing units to the node if an enemy overtakes it
-	for _, pos := range inner {
-		pending := b.state.pendingOccupants[b.state.landIDs[pos]]
+	distribute := func(_edges *mapset.Set[Position], action string) {
+		edges := (*_edges).ToSlice()
 
-		for bot, occ := range b.state.occupancy[pos] {
-			if bot == b.id && (occ.units+pending) < 1 {
-				log.Tracef("establishing presence on %v", pos)
-				avail -= b.occupyNode(pos, 1)
-				break
+		hasWood := make(map[Position]int, len(edges))
+		maxID := make(map[Position]string, len(edges))
+		units := make(map[Position]int, len(edges))
+
+		// calculate sorting paramaters
+		for _, pos := range edges {
+			// calculate the max pressure and corresponding bot id for the pos
+			var pressure int
+			maxID[pos], pressure = b.maxPressure(pos)
+
+			// calculate the needed units to attack/defend the node
+			u := int(math.Ceil(float64(b.pressureUnits(pos, pressure)) * 1.5))
+			if u <= 0 {
+				u = 1
+			}
+
+			u -= b.state.pendingOccupants[b.state.landIDs[pos]]
+			u -= current[pos]
+
+			units[pos] = u
+
+			// check if this node is sitting on top of a wood node
+			if b.state.rscPositions[Wood].Contains(pos) {
+				hasWood[pos] = 1
+			} else {
+				hasWood[pos] = 0
 			}
 		}
 
-		if avail <= 0 {
-			break
+		// sort according the node priority/units needed to defend it
+		sort.Slice(edges, func(i, j int) bool {
+			ip, jp := edges[i], edges[j]
+			if hasWood[ip] == hasWood[jp] {
+				return units[ip] < units[jp]
+			}
+
+			// using gt because nodes with wood are prioritized
+			return hasWood[ip] > hasWood[jp]
+		})
+
+		// distribute units, starting with most important/least units
+		for _, pos := range edges {
+			id, u := maxID[pos], units[pos]
+
+			// check if this bot already dominates the node and that we have an
+			// occupancy
+			if id == b.id && current[pos] > 0 {
+				continue
+			}
+
+			// distribute the units
+			if u > 0 && u <= avail {
+				log.Tracef("mounting %v on %v", action, pos)
+				avail -= b.occupyNode(pos, u)
+			}
+
+			if avail <= 0 {
+				break
+			}
 		}
 	}
+
+	// defend inner edges
+	// NOTE will also establish presence on inner edges due to 1-unit minimum
+	distribute(&b.state.innerEdges, "defence")
 
 	if avail <= 0 {
 		return
 	}
 
-	// identify inner edges that need to be defended
-	for _, pos := range inner {
-		id, pressure := b.maxPressure(pos)
-
-		// check if a enemy presence was detected in the bot's territory
-		if id != b.id {
-			// calculate how much units is needed to match the current highest
-			// pressure and add a margin of error
-			units := int(math.Ceil(float64(b.pressureUnits(pos, pressure)) * 1.5))
-			units -= current[pos]
-			units -= b.state.pendingOccupants[b.state.landIDs[pos]]
-
-			if units > 0 && units <= avail {
-				log.Tracef("mounting defence on %v", pos)
-				avail -= b.occupyNode(pos, units)
-
-				if avail <= 0 {
-					break
-				}
-			}
-		}
-	}
-
-	// identify outer edge that can be attacked
-
-	// sort the outer edges by their enemy presence
-	outer := b.state.outerEdges.ToSlice()
-	maxID := make(map[Position]string, len(outer))
-	units := make(map[Position]int, len(outer))
-	for _, pos := range outer {
-		// calculate the max pressure and corresponding bot id for the pos
-		var pressure int
-		maxID[pos], pressure = b.maxPressure(pos)
-
-		// calculate the needed units to attack the node
-		u := int(math.Ceil(float64(b.pressureUnits(pos, pressure)) * 1.5))
-		if u <= 0 {
-			u = 1
-		}
-
-		u -= b.state.pendingOccupants[b.state.landIDs[pos]]
-		u -= current[pos]
-
-		units[pos] = u
-	}
-
-	sort.Slice(outer, func(i, j int) bool {
-		return units[outer[i]] < units[outer[j]]
-	})
-
-	// attempt to deploy enough units to occupy the enemy territory
-	for _, pos := range outer {
-		id, u := maxID[pos], units[pos]
-
-		// check if it's this bot which currently has the highest pressure
-		if id == b.id {
-			continue
-		}
-
-		// distribute the units
-		if u <= avail {
-			if u > 0 {
-				log.Tracef("attempting takeover of %v", pos)
-				avail -= b.occupyNode(pos, u)
-			}
-		} else {
-			break
-		}
-	}
+	// attack outer edges
+	distribute(&b.state.outerEdges, "attack")
 }

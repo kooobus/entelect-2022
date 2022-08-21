@@ -66,7 +66,7 @@
         style="float:left;padding-left:20px; min-width:300px; font-size:15px"
       >
         <div
-          style="border-left-color:purple;border-left-width:3px;border-left-style:solid;padding-left:5px;"
+          style="border-left-color:orange;border-left-width:3px;border-left-style:solid;padding-left:5px;"
         >
           <strong>Player 4</strong><br />
 
@@ -205,7 +205,7 @@
     let botData;
     let mapfactor = 20; //Scaling the xy of the whole map xy by 10
     let outer = 50;
-    let pc = ["red", "blue", "seagreen", "purple"];
+    let pc = ["red", "blue", "seagreen", "orange"];
     let ix, iy;
     var c = document.getElementById("chaos");
     var ctx = c.getContext("2d");
@@ -226,7 +226,7 @@
 
     function GoToRound() {
       let newround = document.getElementById("inGoTo").value;
-      round = parseInt(newround);
+      round = parseInt(newround) / 2;
       drawRound(0);
     }
 
@@ -308,7 +308,7 @@
         ctx.strokeText(nodeData[key].Amount, outer + ix - 3, outer + iy + 13);
       }
       botData = gameData[round].Bots;
-      document.getElementById("rnd").innerHTML = round;
+      document.getElementById("rnd").innerHTML = round * 2;
       //alert(JSON.stringify(botData));
       
       let keymap = {};
@@ -354,7 +354,7 @@
 	          }
 	        }
 	          	        
-	        for (var o in t.Occupants) {
+	        /*for (var o in t.Occupants) {
 	          let occ = t.Occupants[o];
 	          
 	          if (occ.BotId === mid) {
@@ -370,7 +370,7 @@
 	            // ctx.strokeText(occ.Count, outer + ix - 2, outer + iy + 4);
 	            ctx.strokeText(occ.Count, outer + ix, outer + iy + 4);
 	          }
-	        }
+	        }*/
 	          
         }
 
@@ -433,7 +433,7 @@
 	            break;
 	        }
         });
-        document.getElementById("Population" + key).innerHTML = botData[key].Population;
+        document.getElementById("Population" + key).innerHTML = botData[key].Population.toLocaleString();
         document.getElementById("ID" + key).innerHTML = botData[key].Id;
         document.getElementById("LumberingUnits" + key).innerHTML = lumber + " (" + lumbertravel + ")";
         document.getElementById("MiningUnits" + key).innerHTML = mining + " (" + miningtravel + ")";
