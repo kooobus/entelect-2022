@@ -279,7 +279,7 @@ func main() {
 				}
 
 				// print out heartbeat
-				if heartbeat && (state.tick / 100) != ticker {
+				if heartbeat && (state.tick/100) != ticker {
 					log.Infof(
 						"t%v: HB population=%v rsc=%+v",
 						state.tick,

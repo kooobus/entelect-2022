@@ -845,7 +845,6 @@ func (b *Bot) expansion(avail int) {
 	build := options[0]
 	fits := true
 
-	// TODO check main blocker resource for building
 	for r, c := range cost[build] {
 		if budget[r] < c {
 			fits = false
@@ -865,11 +864,16 @@ func (b *Bot) expansion(avail int) {
 		unclaimed := b.state.unclaimed.Difference(pending.territory)
 		unclaimedWood := b.state.rscPositions[Wood].Intersect(unclaimed)
 
-		ignored := b.state.buildPos.Union(b.state.pendingBuildPos)
+		// ignore nodes pending/already built on or nodes sittting on the edge
+		// of the bot's territory (might be overtaken, leading to a failed
+		// build)
+		ignored := b.state.buildPos.Union(b.state.pendingBuildPos).Union(b.state.innerEdges)
 
 		for n, p := range b.state.availableNodes {
-			// ignore nodes pending/already built on
-			if ignored.Contains(p) {
+			// check if the position should be ignored and that the position is
+			// definitely inside the bot's territory (looks like engine is
+			// sending wrong available nodes)
+			if ignored.Contains(p) || !b.state.territory.Contains(p) {
 				continue
 			}
 
