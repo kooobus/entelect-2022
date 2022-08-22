@@ -1060,22 +1060,45 @@ func (b *Bot) extraGathering(avail int) {
 		Food,
 	}
 
-	// allocate units
+	// calculate the max units that can be distributed for each resource
+	max := make(map[ResourceType]int)
 	for _, r := range gather {
-		// if no nodes of this resource are available, skip it
+		// if no nodes of this resource are available cap the units to zero
 		if len(b.state.rscOrdering[r]) == 0 {
+			max[r] = 0
 			continue
 		}
 
+		node := b.state.rscOrdering[r][0]
+		max[r] = (b.tier.rsc[r].max - b.state.rsc[r]) / b.state.resources[node].reward
+		max[r] -= b.state.rscActionCount[r]
+	}
+
+	// first attempt to fairly distribute units
+	fair := avail / len(gather)
+	for _, r := range gather {
+		u := fair
+
+		// cap by the max units
+		if u > max[r] {
+			u = max[r]
+		}
+
+		// allocate
+		if u > 0 {
+			b.gatherResource(r, u)
+			avail -= u
+			max[r] -= u
+		}
+	}
+
+	// next greedily allocate units to take up any unallocated units
+	for _, r := range gather {
 		u := avail
 
-		// calculate max units that can be allocated
-		node := b.state.rscOrdering[r][0]
-		max := (b.tier.rsc[r].max - b.state.rsc[r]) / b.state.resources[node].reward
-		max -= b.state.rscActionCount[r]
-
-		if max < u {
-			u = max
+		// cap by the max units
+		if u > max[r] {
+			u = max[r]
 		}
 
 		// allocate
