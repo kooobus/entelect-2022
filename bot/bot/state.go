@@ -249,32 +249,21 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 	s.tick = int(world["currentTick"].(float64))
 
 	// scout towers
+	// NOTE will be marked as scouted in the bot parsing
 	env.profiler.check("state:towers")
 	towers := wmap["scoutTowers"].(uarray)
 
 	s.scoutTowers = make(map[string]*ScoutTower, len(towers))
-	scoutRegions := make(map[Position]string)
 	for _, tower := range towers {
 		t := tower.(umap)
 		p := t["position"].(umap)
 
-		id := t["id"].(string)
-		pos := Position{
-			x: int(p["x"].(float64)),
-			y: int(p["y"].(float64)),
+		s.scoutTowers[t["id"].(string)] = &ScoutTower{
+			pos: Position{
+				x: int(p["x"].(float64)),
+				y: int(p["y"].(float64)),
+			},
 		}
-
-		s.scoutTowers[id] = &ScoutTower{
-			pos: pos,
-		}
-
-		// mark this tower as the region's tower
-		region := Position{
-			x: pos.x - (pos.x % env.config.regionSize),
-			y: pos.y - (pos.y % env.config.regionSize),
-		}
-
-		scoutRegions[region] = id
 	}
 
 	// resource nodes
@@ -317,14 +306,6 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 		if val, ok := s.rscPositions[rtype]; ok {
 			val.Add(node.pos)
 		}
-
-		// mark the tower in this node's region as scouted
-		region := Position{
-			x: pos.x - (pos.x % env.config.regionSize),
-			y: pos.y - (pos.y % env.config.regionSize),
-		}
-
-		s.scoutTowers[scoutRegions[region]].scouted = true
 	}
 
 	// available nodes
@@ -418,6 +399,12 @@ func parseState(env *Environment, rawState map[string]interface{}) State {
 		s.population = int(rawBot["population"].(float64))
 		s.availableUnits = int(rawBot["availableUnits"].(float64))
 		s.territory = territory
+
+		// scouted scout towers
+		bmap := rawBot["map"].(umap)
+		for _, id := range bmap["scoutTowers"].(uarray) {
+			s.scoutTowers[id.(string)].scouted = true
+		}
 
 		// available resources
 		s.rsc = make(map[ResourceType]int)
