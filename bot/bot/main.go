@@ -286,6 +286,8 @@ func main() {
 						state.population,
 						state.rsc,
 					)
+					// print profiling stats
+					env.profiler.printStats()
 				}
 				ticker = state.tick / 100
 

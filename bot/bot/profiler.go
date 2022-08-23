@@ -71,7 +71,7 @@ func (p *Profiler) printStats() {
 		return
 	}
 
-	log.Debugf("profiling data:")
+	log.Infof("profiling data:")
 
 	const tbl = "%-25v[%-13v%-13v%-13v]"
 
@@ -87,7 +87,7 @@ func (p *Profiler) printStats() {
 		med := dur[len(dur)/2]
 		max := dur[len(dur)-1]
 
-		log.Debugf(tbl, check+":", min, med, max)
+		log.Infof(tbl, check+":", min, med, max)
 	}
 
 	// total loop timing
@@ -95,12 +95,9 @@ func (p *Profiler) printStats() {
 		return p.loopDurations[i] < p.loopDurations[j]
 	})
 
-	// NOTE excluding very last loop timing because it's inaccurate
-	p.loopDurations = p.loopDurations[:len(p.loopDurations)-1]
-
 	min := p.loopDurations[0]
-	med := p.loopDurations[len(p.loopDurations)/2]
-	max := p.loopDurations[len(p.loopDurations)-1]
+	med := p.loopDurations[(len(p.loopDurations)-1)/2]
+	max := p.loopDurations[(len(p.loopDurations)-1)-1]
 
 	log.Infof(tbl, "total timing:", min, med, max)
 }
