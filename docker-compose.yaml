@@ -1,4 +1,5 @@
 version: '3'
+
 services:
   runner:
     build:
@@ -14,7 +15,6 @@ services:
   runner-build:
     image: bitnami/dotnet-sdk:6
     entrypoint: "sleep infinity"
-    profiles: [manual]
     volumes:
       - ../2022-Arctica:/app
 
@@ -26,7 +26,6 @@ services:
       - runner
     environment:
       RUNNER_IPV4: 'runner'
-    profiles: [manual]
 
   baseline:
     image: kobusvschoor/ec:latest
@@ -37,13 +36,13 @@ services:
       - runner
     environment:
       RUNNER_IPV4: 'runner'
-    profiles: [manual]
 
   bot:
     build:
       context: bot
       dockerfile: Dockerfile.dev
     entrypoint: "sleep infinity"
+    user: root
 
     volumes:
       - ./bot:/usr/src/app

@@ -2,7 +2,7 @@
   "RunnerUrl": "http://localhost",
   "RunnerPort": "5000",
   "BotCount": 4,
-  "TickRate": 100,
+  "TickRate": 250,
   "StartingUnits": 2,
   "StartingFood": 10,
   "RegionSize": 10,
