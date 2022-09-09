@@ -979,6 +979,7 @@ func (b *Bot) extraHeat(avail int) {
 
 		var reward float64
 		if count := nodes.Cardinality(); count > 0 {
+			// TODO calculate count from resources that are not nil
 			for _, node := range nodes.ToSlice() {
 				if rn := b.state.resources[node]; rn != nil {
 					reward += rn.rewardPerTick

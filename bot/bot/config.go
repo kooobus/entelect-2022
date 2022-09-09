@@ -100,7 +100,9 @@ func parseConfig(c *Config, rawMessage json.RawMessage) {
 	campfire := raw.Get("resourceGenerationConfig.campfire")
 	c.campfire.wood = int(campfire.Get("resourceConsumption.Wood.0").Int())
 	c.campfire.reward = int(campfire.Get("rewardRange.0").Int())
-	c.campfire.workTime = int(campfire.Get("workTimeRange.0").Int())
+	// NOTE engine doesn't actually use campfire worktime, it uses a hardcoded zero
+	// c.campfire.workTime = int(campfire.Get("workTimeRange.0").Int())
+	c.campfire.workTime = 0
 
 	// building configs
 	c.buildings = make(map[BuildingType]BuildingConfig)
