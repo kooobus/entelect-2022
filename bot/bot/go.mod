@@ -3,7 +3,7 @@ module bot
 go 1.18
 
 require (
-	github.com/deckarep/golang-set/v2 v2.1.0
+	github.com/deckarep/golang-set/v2 v2.2.0
 	github.com/go-kit/log v0.2.1
 	github.com/google/uuid v1.3.0
 	github.com/philippseith/signalr v0.5.2
