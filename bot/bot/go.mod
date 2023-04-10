@@ -6,7 +6,7 @@ require (
 	github.com/deckarep/golang-set/v2 v2.1.0
 	github.com/go-kit/log v0.2.1
 	github.com/google/uuid v1.3.0
-	github.com/philippseith/signalr v0.5.2
+	github.com/philippseith/signalr v0.6.2
 	github.com/sirupsen/logrus v1.9.0
 	github.com/tidwall/gjson v1.14.1
 	nhooyr.io/websocket v1.8.7
@@ -21,5 +21,5 @@ require (
 	github.com/tidwall/pretty v1.2.0 // indirect
 	github.com/vmihailenco/msgpack/v5 v5.3.5 // indirect
 	github.com/vmihailenco/tagparser/v2 v2.0.0 // indirect
-	golang.org/x/sys v0.0.0-20220715151400-c0bba94af5f8 // indirect
+	golang.org/x/sys v0.0.0-20220722155257-8c9f86f7a55f // indirect
 )
