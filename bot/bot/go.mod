@@ -7,7 +7,7 @@ require (
 	github.com/go-kit/log v0.2.1
 	github.com/google/uuid v1.3.0
 	github.com/philippseith/signalr v0.5.2
-	github.com/sirupsen/logrus v1.9.0
+	github.com/sirupsen/logrus v1.9.1
 	github.com/tidwall/gjson v1.14.1
 	nhooyr.io/websocket v1.8.7
 )
